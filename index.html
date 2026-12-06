@@ -16,6 +16,10 @@
     .brand{position:absolute;top:18px;left:20px;display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.13em;font-size:13px}
     .brand-mark{width:27px;height:27px;background:linear-gradient(135deg,#a4d76d 0 50%,#5b9b48 50%);border:2px solid #f3edcb;box-shadow:3px 3px 0 #28462d}
     .stats{position:absolute;top:18px;right:20px;display:flex;gap:8px;align-items:center;font-size:12px}
+    .ai-pilot-toggle{position:absolute;top:61px;right:20px;pointer-events:auto;border:1px solid #d5e5bb88;background:#14251de8;color:#f5f2df;border-radius:8px;padding:8px 12px;font:800 11px inherit;letter-spacing:.04em;cursor:pointer;box-shadow:0 3px 12px #10201566}
+    .ai-pilot-toggle.active{background:#a9d879;color:#17281b;border-color:#e4f3c3}
+    .ai-pilot-note{position:absolute;top:105px;right:20px;max-width:230px;padding:7px 10px;border-radius:7px;background:#14251dd9;color:#e5efdc;font-size:10px;line-height:1.4;display:none}
+    .ai-pilot-note.show{display:block}
     .chip{padding:8px 11px;background:#14251dc9;border:1px solid #ffffff38;border-radius:8px;backdrop-filter:blur(8px)}
     #crosshair{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);opacity:.94}
     #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;border:1px solid #18251d;box-shadow:0 0 2px #17251d}
@@ -62,6 +66,8 @@
   <div class="hud">
     <div class="brand"><span class="brand-mark"></span><span>BLOCKLAND</span></div>
     <div class="stats"><span class="chip" id="coords">X 0 · Y 0 · Z 0</span><span class="chip" id="clock">JOUR 01 · 08:00</span><span class="chip">H : AIDE · M : GPT-6</span></div>
+    <button id="ai-pilot-toggle" class="ai-pilot-toggle" type="button">GPT-6 : ARRÊT</button>
+    <div id="ai-pilot-note" class="ai-pilot-note">Le pilote automatique a besoin du serveur local et d'une clé API dans .env</div>
     <div id="crosshair"></div>
     <div id="toast"></div>
     <div id="help">
@@ -75,7 +81,7 @@
       Molette — bloc suivant / précédent<br>
       R / F — bloc suivant / précédent<br>
       1 à 9 — choisir un bloc (AZERTY ou pavé numérique)<br>
-      M — faire apparaître GPT-6, compagnon automatique<br>
+      M — faire apparaître GPT-6 et lancer son pilotage IA (serveur local requis)<br>
       P — sauvegarder · H — afficher cette légende<br>
       Échap — libérer la souris / pause
     </div>
@@ -117,6 +123,8 @@
     const coordsNode = document.getElementById("coords");
     const clockNode = document.getElementById("clock");
     const helpNode = document.getElementById("help");
+    const aiPilotButton = document.getElementById("ai-pilot-toggle");
+    const aiPilotNote = document.getElementById("ai-pilot-note");
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8bcaf0);
@@ -124,7 +132,7 @@
 
     const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 150);
     camera.rotation.order = "YXZ";
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,6 +161,8 @@
     const tempObject = new THREE.Object3D();
     const raycaster = new THREE.Raycaster();
     raycaster.far = 6.2;
+    const companionRaycaster = new THREE.Raycaster();
+    companionRaycaster.far = 4.8;
     const centerScreen = new THREE.Vector2(0, 0);
     const outline = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(1.025, 1.025, 1.025)),
@@ -389,24 +399,208 @@
       return root;
     }
 
-    function spawnCompanion() {
+    let aiPilotRunning=false;
+    let aiPilotBusy=false;
+    let aiPilotTimer=null;
+    let aiPilotModel="gpt-6.1-terra";
+
+    function updateAIPilotButton() {
+      aiPilotButton.textContent=aiPilotRunning?"GPT-6 : EN DIRECT":"GPT-6 : ARRÊT";
+      aiPilotButton.classList.toggle("active",aiPilotRunning);
+    }
+
+    function stopAIPilot(message) {
+      aiPilotRunning=false;
+      if(aiPilotTimer) clearTimeout(aiPilotTimer);
+      aiPilotTimer=null;
       if(companion) {
-        showToast("GPT-6 est déjà dans ton monde");
+        companion.mode="follow";
+        companion.aiAction=null;
+      }
+      updateAIPilotButton();
+      if(message) showToast(message);
+    }
+
+    function captureGameFrame() {
+      const source=renderer.domElement;
+      const frame=document.createElement("canvas");
+      frame.width=960;
+      frame.height=540;
+      const context=frame.getContext("2d",{alpha:false});
+      context.drawImage(source,0,0,frame.width,frame.height);
+      return frame.toDataURL("image/jpeg",0.62);
+    }
+
+    function getGameStateForAI() {
+      return {
+        player:{x:Number(player.position.x.toFixed(2)),y:Number(player.position.y.toFixed(2)),z:Number(player.position.z.toFixed(2))},
+        companion:companion?{x:Number(companion.position.x.toFixed(2)),y:Number(companion.position.y.toFixed(2)),z:Number(companion.position.z.toFixed(2)),heading:Number(companion.group.rotation.y.toFixed(2)),mode:companion.mode}:null,
+        blockCount:worldBlocks.size,
+        materials:blockTypes,
+        selectedBlock:blockTypes[selected.index],
+        time:clockNode.textContent,
+        world:"village voxel, terrain procédural, collines et biomes"
+      };
+    }
+
+    function companionForward() {
+      const yaw=companion.group.rotation.y;
+      return new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+    }
+
+    function getCompanionBlockTarget() {
+      if(!companion) return null;
+      const origin=companion.position.clone().add(new THREE.Vector3(0,1.42,0));
+      companionRaycaster.set(origin,companionForward());
+      const hits=companionRaycaster.intersectObjects(meshes,false);
+      if(!hits.length) return null;
+      const hit=hits[0];
+      const cell=hit.object.userData.cells[hit.instanceId];
+      if(!cell) return null;
+      return {cell,normal:hit.face.normal.clone().round(),type:hit.object.userData.blockType};
+    }
+
+    function companionMine() {
+      const target=getCompanionBlockTarget();
+      if(!target) return false;
+      const [x,y,z]=target.cell;
+      if(y<=-2) return false;
+      removeBlock(x,y,z);
+      rebuildMeshes();
+      return true;
+    }
+
+    function companionPlace() {
+      const target=getCompanionBlockTarget();
+      if(!target) return false;
+      const x=target.cell[0]+Math.round(target.normal.x);
+      const y=target.cell[1]+Math.round(target.normal.y);
+      const z=target.cell[2]+Math.round(target.normal.z);
+      if(hasBlock(x,y,z)) return false;
+      const blockType=blockTypes[companion.selectedIndex||0];
+      const overlap=(
+        x+0.5>companion.position.x-companion.radius&&x-0.5<companion.position.x+companion.radius&&
+        y+0.5>companion.position.y&&y-0.5<companion.position.y+companion.height&&
+        z+0.5>companion.position.z-companion.radius&&z-0.5<companion.position.z+companion.radius
+      );
+      if(overlap) return false;
+      setBlock(x,y,z,blockType);
+      rebuildMeshes();
+      return true;
+    }
+
+    function applyCompanionAIAction(action) {
+      if(!companion||!action) return;
+      const bot=companion;
+      bot.mode="ai";
+      const move=["forward","backward","left","right","none"].includes(action.move)?action.move:"none";
+      const turn=["left","right","none"].includes(action.turn)?action.turn:"none";
+      if(turn==="left") bot.group.rotation.y+=0.48;
+      if(turn==="right") bot.group.rotation.y-=0.48;
+      bot.aiAction={
+        move,
+        remaining:Math.max(0,Math.min(1100,Number(action.duration_ms)||0))
+      };
+      if(action.slot!==undefined) bot.selectedIndex=Math.max(0,Math.min(8,Number(action.slot)||0));
+      if(action.jump&&bot.onGround) {
+        bot.velocity.y=7.1;
+        bot.onGround=false;
+      }
+      if(action.mine) {
+        const mined=companionMine();
+        if(mined) showToast("GPT-6 : bloc cassé");
+      }
+      if(action.place) {
+        const placed=companionPlace();
+        if(placed) showToast("GPT-6 : bloc posé");
+      }
+      const sentence=typeof action.say==="string"?action.say.trim().slice(0,110):"";
+      const goal=typeof action.goal==="string"?action.goal.trim().slice(0,60):"";
+      if(sentence) aiPilotNote.textContent=sentence;
+      else if(goal) aiPilotNote.textContent="Objectif : "+goal;
+      aiPilotNote.classList.add("show");
+    }
+
+    async function runAIPilotTick() {
+      if(!aiPilotRunning||aiPilotBusy) return;
+      if(!started||!locked||!companion) {
+        aiPilotTimer=setTimeout(runAIPilotTick,2000);
         return;
       }
+      aiPilotBusy=true;
+      try {
+        const response=await fetch("/api/pilot/think",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({image:captureGameFrame(),gameState:getGameStateForAI()})
+        });
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok) throw new Error(data.error||"Le pilote IA n'a pas répondu.");
+        if(!data.action) throw new Error("Aucune action reçue du pilote IA.");
+        aiPilotModel=data.model||aiPilotModel;
+        applyCompanionAIAction(data.action);
+        aiPilotNote.textContent="GPT-6 pilote le compagnon · "+aiPilotModel;
+      } catch(error) {
+        stopAIPilot(error.message||"Erreur du pilote IA");
+        aiPilotNote.textContent="Pilote arrêté : "+(error.message||"erreur inconnue");
+        aiPilotNote.classList.add("show");
+      } finally {
+        aiPilotBusy=false;
+        if(aiPilotRunning) aiPilotTimer=setTimeout(runAIPilotTick,2000);
+      }
+    }
+
+    async function startAIPilot() {
+      if(!companion) spawnCompanion();
+      try {
+        const statusResponse=await fetch("/api/status",{cache:"no-store"});
+        if(!statusResponse.ok) throw new Error("Serveur IA local absent. Lance start-blockland-ai.bat et ouvre http://localhost:8787.");
+        const status=await statusResponse.json();
+        if(!status.configured) throw new Error("Clé API absente. Complète le fichier .env puis relance start-blockland-ai.bat.");
+        aiPilotModel=status.model||aiPilotModel;
+        aiPilotRunning=true;
+        companion.mode="ai";
+        updateAIPilotButton();
+        aiPilotNote.textContent="Connexion au pilote "+aiPilotModel+"…";
+        aiPilotNote.classList.add("show");
+        showToast("GPT-6 prend les commandes du compagnon");
+        if(aiPilotTimer) clearTimeout(aiPilotTimer);
+        runAIPilotTick();
+      } catch(error) {
+        stopAIPilot();
+        aiPilotNote.textContent=error.message||"Pilote IA indisponible.";
+        aiPilotNote.classList.add("show");
+        showToast(error.message||"Pilote IA indisponible");
+      }
+    }
+
+    async function toggleAIPilot() {
+      if(aiPilotRunning) {
+        stopAIPilot("Pilote GPT-6 arrêté");
+        aiPilotNote.textContent="Pilote arrêté. GPT-6 suit à nouveau le joueur.";
+      } else {
+        await startAIPilot();
+      }
+    }
+
+    aiPilotButton.addEventListener("click",()=>toggleAIPilot());
+
+    function spawnCompanion() {
+      if(companion) return;
       const avatar=createCompanionAvatar();
       const position=new THREE.Vector3(player.position.x+2.2,player.position.y,player.position.z);
       companion={
-        position, velocity:new THREE.Vector3(),
+        position,velocity:new THREE.Vector3(),
         radius:0.27,height:1.78,onGround:false,
-        group:avatar,walkTime:0,mode:"follow"
+        group:avatar,walkTime:0,mode:"follow",selectedIndex:0,aiAction:null
       };
       avatar.position.copy(position);
-      showToast("GPT-6 est arrivé : il va te suivre");
+      showToast("GPT-6 est arrivé dans le village");
     }
 
     function removeCompanion() {
       if(!companion) return;
+      if(aiPilotRunning) stopAIPilot();
       scene.remove(companion.group);
       companion.group.traverse(obj=>{
         if(obj.isMesh) {
@@ -423,66 +617,96 @@
     }
 
     function toggleCompanion() {
-      if(companion) removeCompanion();
-      else spawnCompanion();
+      if(!companion) {
+        spawnCompanion();
+        startAIPilot();
+      } else {
+        toggleAIPilot();
+      }
     }
 
     function updateCompanion(dt) {
       if(!companion) return;
       const bot=companion;
-      const forward=camera.getWorldDirection(new THREE.Vector3());
-      forward.y=0; forward.normalize();
-      const followTarget=player.position.clone().addScaledVector(forward,-1.85);
-      const desired=new THREE.Vector3().subVectors(followTarget,bot.position);
-      desired.y=0;
-      const distance=desired.length();
       let moving=false;
 
-      if(distance>0.72) {
-        desired.normalize();
-        const baseAngle=Math.atan2(desired.x,desired.z);
-        const candidates=[0,0.65,-0.65,1.25,-1.25,1.8,-1.8,Math.PI];
-        let moved=false;
-        for(const offset of candidates) {
-          const angle=baseAngle+offset;
-          const dx=Math.sin(angle)*3.25*dt;
-          const dz=Math.cos(angle)*3.25*dt;
-          const next=new THREE.Vector3(bot.position.x+dx,bot.position.y,bot.position.z+dz);
-          if(!collisionAt(next,bot)) {
-            bot.position.x=next.x;
-            bot.position.z=next.z;
-            const face=new THREE.Vector3(dx,0,dz).normalize();
-            bot.group.rotation.y=Math.atan2(-face.x,-face.z);
-            moved=true;
-            moving=true;
-            break;
+      if(bot.mode==="ai") {
+        const action=bot.aiAction;
+        if(action&&action.remaining>0) {
+          const yaw=bot.group.rotation.y;
+          const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+          const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+          const direction=new THREE.Vector3();
+          if(action.move==="forward") direction.add(forward);
+          if(action.move==="backward") direction.sub(forward);
+          if(action.move==="right") direction.add(right);
+          if(action.move==="left") direction.sub(right);
+          if(direction.lengthSq()>0) {
+            direction.normalize();
+            const distance=2.7*dt;
+            const next=new THREE.Vector3(bot.position.x+direction.x*distance,bot.position.y,bot.position.z+direction.z*distance);
+            if(!collisionAt(next,bot)) {
+              bot.position.x=next.x;
+              bot.position.z=next.z;
+              moving=true;
+            }
           }
+          action.remaining-=dt*1000;
+          if(action.remaining<=0) bot.aiAction=null;
+        } else {
+          bot.aiAction=null;
         }
+      } else {
+        const forward=camera.getWorldDirection(new THREE.Vector3());
+        forward.y=0; forward.normalize();
+        const followTarget=player.position.clone().addScaledVector(forward,-1.85);
+        const desired=new THREE.Vector3().subVectors(followTarget,bot.position);
+        desired.y=0;
+        const distance=desired.length();
 
-        // Si un bâtiment l'a bloqué et qu'il est très loin, il rejoint le joueur par un côté libre.
-        if(!moved && distance>14) {
-          const around=[[2.4,0],[0,2.4],[-2.4,0],[0,-2.4],[1.8,1.8],[-1.8,1.8],[1.8,-1.8],[-1.8,-1.8]];
-          for(const [ox,oz] of around) {
-            const candidate=new THREE.Vector3(player.position.x+ox,player.position.y,player.position.z+oz);
-            if(!collisionAt(candidate,bot)) {
-              bot.position.copy(candidate);
-              bot.velocity.y=0;
+        if(distance>0.72) {
+          desired.normalize();
+          const baseAngle=Math.atan2(desired.x,desired.z);
+          const candidates=[0,0.65,-0.65,1.25,-1.25,1.8,-1.8,Math.PI];
+          let moved=false;
+          for(const offset of candidates) {
+            const angle=baseAngle+offset;
+            const dx=Math.sin(angle)*3.25*dt;
+            const dz=Math.cos(angle)*3.25*dt;
+            const next=new THREE.Vector3(bot.position.x+dx,bot.position.y,bot.position.z+dz);
+            if(!collisionAt(next,bot)) {
+              bot.position.x=next.x;
+              bot.position.z=next.z;
+              const face=new THREE.Vector3(dx,0,dz).normalize();
+              bot.group.rotation.y=Math.atan2(-face.x,-face.z);
+              moved=true;
+              moving=true;
               break;
+            }
+          }
+          if(!moved&&distance>14) {
+            const around=[[2.4,0],[0,2.4],[-2.4,0],[0,-2.4],[1.8,1.8],[-1.8,1.8],[1.8,-1.8],[-1.8,-1.8]];
+            for(const [ox,oz] of around) {
+              const candidate=new THREE.Vector3(player.position.x+ox,player.position.y,player.position.z+oz);
+              if(!collisionAt(candidate,bot)) {
+                bot.position.copy(candidate);
+                bot.velocity.y=0;
+                break;
+              }
             }
           }
         }
       }
 
-      // Gravité et contact avec le sol, indépendamment du joueur.
       bot.velocity.y-=19.5*dt;
       const nextY=new THREE.Vector3(bot.position.x,bot.position.y+bot.velocity.y*dt,bot.position.z);
       const verticalHit=collisionAt(nextY,bot);
-      if(verticalHit && bot.velocity.y<=0) {
+      if(verticalHit&&bot.velocity.y<=0) {
         const floor=groundBelow(nextY,bot);
         if(Number.isFinite(floor)) bot.position.y=floor;
         bot.velocity.y=0;
         bot.onGround=true;
-      } else if(verticalHit && bot.velocity.y>0) {
+      } else if(verticalHit&&bot.velocity.y>0) {
         bot.velocity.y=0;
       } else {
         bot.position.y=nextY.y;
