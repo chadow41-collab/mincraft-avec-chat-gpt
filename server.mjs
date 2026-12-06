@@ -5,8 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HOST = "127.0.0.1";
-const PORT = Number(process.env.PORT || 8787);
-const MODEL = process.env.OPENAI_MODEL || "gpt-6.1-terra";
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MIN_REQUEST_GAP_MS = 1700;
 
@@ -31,8 +29,9 @@ let envFile = {};
 try {
   envFile = readDotEnv(await fs.readFile(path.join(ROOT, ".env"), "utf8"));
 } catch {}
+const PORT = Number(process.env.PORT || envFile.PORT || 8787);
 const API_KEY = process.env.OPENAI_API_KEY || envFile.OPENAI_API_KEY || "";
-const ACTIVE_MODEL = process.env.OPENAI_MODEL || envFile.OPENAI_MODEL || MODEL;
+const ACTIVE_MODEL = process.env.OPENAI_MODEL || envFile.OPENAI_MODEL || "gpt-6.1-terra";
 let lastThinkAt = 0;
 
 const MIME = {
