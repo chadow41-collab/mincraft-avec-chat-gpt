@@ -1,14 +1,14 @@
-# BLOCKLAND — prototype voxel 3D
+# BLOCKLAND — jeu voxel 3D
 
-Un jeu navigateur 3D de construction en blocs, inspiré des jeux voxel. Aucune installation ni compte n'est nécessaire pour jouer.
+Un jeu navigateur 3D de construction en blocs, inspiré des jeux voxel. Aucune installation n'est nécessaire pour la version publiée.
 
 ## Jouer en ligne
 
 **https://blockland-voxel.onrender.com**
 
-Le site est publié sur Render depuis la branche `main`. Tableau de bord : https://dashboard.render.com/static/srv-dcatfbe8bjmc73bcmi30.
+Le jeu public est publié sur Render depuis la branche `main`.
 
-## Commandes
+## Commandes AZERTY
 
 | Touche | Action |
 |---|---|
@@ -22,46 +22,64 @@ Le site est publié sur Render depuis la branche `main`. Tableau de bord : https
 | Maj | Courir |
 | Clic gauche | Casser le bloc visé |
 | Clic droit | Poser le bloc sélectionné |
-| Molette de la souris | Bloc suivant / précédent |
+| Molette | Bloc suivant / précédent |
 | `R` / `F` | Bloc suivant / précédent |
-| `1` à `9` (rangée AZERTY ou pavé numérique) | Choisir directement un matériau |
-| `M` | Faire apparaître / retirer le compagnon GPT-6 qui suit le joueur |
-| `H` | Afficher/masquer la légende des touches |
-| `P` | Sauvegarder maintenant |
+| `1` à `9` | Choisir un bloc (rangée numérique ou pavé numérique) |
+| `M` | Faire apparaître GPT-6 et lancer son pilotage IA (mode local requis) |
+| `H` | Afficher/masquer la légende |
+| `P` | Sauvegarder |
 | Échap | Libérer la souris et mettre en pause |
-
-Sur un clavier AZERTY, utilise ZQSD. Pour changer le bloc tenu, tourne la molette ou utilise R/F ; la rangée numérique et le pavé numérique fonctionnent aussi.
 
 ## Générateur de terrain
 
-Le terrain est calculé dans le module indépendant `terrain-generator.js`. Il utilise un bruit déterministe lissé à plusieurs échelles pour former des plaines, des collines, des zones forestières et désertiques, ainsi que des bassins de lacs.
+Le terrain est calculé dans le module indépendant `terrain-generator.js`. Il utilise un bruit déterministe lissé à plusieurs échelles pour former plaines, collines, forêts et déserts, avec des bassins de lacs.
 
-Le point de départ est placé dans un village sûr et plat avec quatre maisons, une place, des chemins et un puits central. Le générateur renvoie une carte de blocs et des fonctions de hauteur et de biome, indépendamment du moteur de rendu.
+Le joueur apparaît dans un village plat avec quatre maisons, une place, des chemins et un puits central.
 
-## Fonctions du prototype
+## Pilote IA visuel (Windows)
 
-- Monde de blocs généré de façon procédurale.
-- Village de départ et terrain multi-biomes.
-- Déplacement à la première personne, saut, gravité et collisions.
-- Destruction et placement de 9 matériaux, sélection à la molette ou avec R/F.
-- Compagnon voxel GPT-6 à apparition avec M, piloté par une IA locale de suivi autonome.
-- Cycle jour/nuit et interface HUD.
-- Sauvegarde locale automatique.
-- API de contrôle de test exposée via `window.blocklandAPI`.
+Le compagnon GPT-6 peut être piloté par un modèle OpenAI via un petit serveur local. Le navigateur envoie une capture JPEG du jeu environ toutes les 2 secondes, le serveur la transmet à l'API OpenAI Responses, puis le jeu applique l'action JSON renvoyée.
 
-## Lancer en local
+**Important :** ce pilote est un agent API séparé de la conversation ChatGPT. Il ne transfère pas automatiquement les images dans le fil de discussion actuel. Il nécessite une clé API OpenAI, facturée séparément de l'abonnement ChatGPT.
 
-Les modules JavaScript ont besoin d'un serveur HTTP. Depuis ce dossier :
+### Installation
+
+1. Installe Node.js 20 ou plus récent : https://nodejs.org/
+2. Télécharge ce dépôt avec **Code → Download ZIP**, puis décompresse-le.
+3. Double-clique sur `start-blockland-ai.bat`. Au premier lancement, il crée le fichier `.env`.
+4. Ouvre `.env` dans le Bloc-notes et colle ta clé dans `OPENAI_API_KEY`.
+5. Enregistre le fichier, puis relance `start-blockland-ai.bat`.
+6. Ouvre **http://localhost:8787** dans ton navigateur.
+7. Clique sur **JOUER**, puis appuie sur **M**. Le bouton **GPT-6 : EN DIRECT** permet d'arrêter le pilote.
+
+Crée ta clé API dans le tableau de bord OpenAI : https://platform.openai.com/api-keys.
+
+### Modèle et coût
+
+Le modèle par défaut est `gpt-6.1-terra`, choisi pour l'analyse visuelle. Tu peux modifier `OPENAI_MODEL` dans `.env` avec un modèle disponible sur ton compte API.
+
+Les images sont réduites à 960×540 et envoyées avec le niveau de détail faible pour maîtriser le coût. Le cycle attend la fin de chaque réponse, puis prend l'image suivante environ deux secondes après. Si une réponse prend plus longtemps, le rythme ralentit pour éviter les requêtes simultanées.
+
+Les images envoyées au modèle comptent dans la facturation API. Vérifie les tarifs avant de laisser le pilote tourner longtemps : https://platform.openai.com/pricing.
+
+### Sécurité
+
+- La clé API reste dans `.env`, sur ton ordinateur ; elle n'est jamais envoyée au navigateur.
+- Le serveur écoute uniquement sur `127.0.0.1` (localhost), pas sur Internet.
+- `.env` est ignoré par Git. Ne publie jamais ce fichier et ne partage pas ta clé.
+- Le bouton **GPT-6 : EN DIRECT** arrête les appels API. Échap met le jeu en pause ; le pilote attend que la partie reprenne.
+- La version Render publique ne peut pas appeler le serveur local : pour piloter GPT-6, ouvre la version locale à l'adresse `http://localhost:8787`.
+
+## Lancer le jeu sans pilote IA
+
+Tu peux aussi lancer un serveur statique local avec :
 
 ```bash
 python -m http.server 8000
 ```
 
-Ouvre ensuite http://localhost:8000.
-
-Three.js est chargé depuis jsDelivr.
+Puis ouvre http://localhost:8000. Cette méthode permet de jouer, mais pas de lancer le pilote IA.
 
 ## Croquis
 
 - [Figma — croquis interface](https://www.figma.com/design/dZ0WcOnzBECFHH91TKA7O6)
-- La planche Canva de concept est liée dans la conversation ChatGPT.
