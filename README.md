@@ -22,12 +22,15 @@ Le site est publié sur Render depuis la branche `main`. Tableau de bord : https
 | Maj | Courir |
 | Clic gauche | Casser le bloc visé |
 | Clic droit | Poser le bloc sélectionné |
-| `1` à `9` | Choisir le matériau de construction |
+| Molette de la souris | Bloc suivant / précédent |
+| `R` / `F` | Bloc suivant / précédent |
+| `1` à `9` (rangée AZERTY ou pavé numérique) | Choisir directement un matériau |
+| `M` | Faire apparaître / retirer le compagnon GPT-6 qui suit le joueur |
 | `H` | Afficher/masquer la légende des touches |
 | `P` | Sauvegarder maintenant |
 | Échap | Libérer la souris et mettre en pause |
 
-Sur un clavier AZERTY, utilise ZQSD. Sur un clavier QWERTY, utilise WASD.
+Sur un clavier AZERTY, utilise ZQSD. Pour changer le bloc tenu, tourne la molette ou utilise R/F ; la rangée numérique et le pavé numérique fonctionnent aussi.
 
 ## Générateur de terrain
 
@@ -40,7 +43,8 @@ Le point de départ est placé dans un village sûr et plat avec quatre maisons,
 - Monde de blocs généré de façon procédurale.
 - Village de départ et terrain multi-biomes.
 - Déplacement à la première personne, saut, gravité et collisions.
-- Destruction et placement de 9 matériaux.
+- Destruction et placement de 9 matériaux, sélection à la molette ou avec R/F.
+- Compagnon voxel GPT-6 à apparition avec M, piloté par une IA locale de suivi autonome.
 - Cycle jour/nuit et interface HUD.
 - Sauvegarde locale automatique.
 - API de contrôle de test exposée via `window.blocklandAPI`.
