@@ -281,6 +281,15 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && requestUrl.pathname === "/api/pilot/think") {
+      const expectedOrigin = "http://" + HOST + ":" + PORT;
+      if (req.headers.origin && req.headers.origin !== expectedOrigin) {
+        sendJson(res, 403, { error: "Origine refusée : utilise le jeu local sur 127.0.0.1." });
+        return;
+      }
+      if (!String(req.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+        sendJson(res, 415, { error: "Le pilote attend une requête JSON." });
+        return;
+      }
       const body = await readJson(req);
       const result = await think(body);
       sendJson(res, 200, result);
