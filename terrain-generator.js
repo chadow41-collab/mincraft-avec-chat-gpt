@@ -41,6 +41,24 @@ export function generateVoxelWorld({ seed = 20261206, radius = 40 } = {}) {
     return "plains";
   }
 
+  const lakeCenters=[
+    {x:-25+Math.round(hash(801,1)*5)-2,z:-25+Math.round(hash(802,2)*5)-2,radius:9,level:8},
+    {x:25+Math.round(hash(803,3)*5)-2,z:23+Math.round(hash(804,4)*5)-2,radius:8,level:8},
+    {x:-24+Math.round(hash(805,5)*5)-2,z:27+Math.round(hash(806,6)*5)-2,radius:7,level:7}
+  ];
+
+  function lakeAt(x,z) {
+    let best=null;
+    for(const lake of lakeCenters) {
+      const distance=Math.hypot(x-lake.x,z-lake.z);
+      const edge=1-distance/lake.radius;
+      if(edge<=0) continue;
+      const depth=Math.round(7*smooth(edge));
+      if(depth>0&&(!best||depth>best.depth)) best={depth,level:lake.level};
+    }
+    return best;
+  }
+
   function heightAt(x,z) {
     // Zone plate autour du village : sûre, plate et sans eau.
     if(Math.abs(x)<=10&&Math.abs(z)<=10) return VILLAGE_GROUND;
@@ -48,7 +66,9 @@ export function generateVoxelWorld({ seed = 20261206, radius = 40 } = {}) {
     const hills=valueNoise(x*0.11-37,z*0.11+21+seed*0.0003);
     const ridges=1-Math.abs(valueNoise(x*0.065+91,z*0.065+47)-0.5)*2;
     const detail=valueNoise(x*0.27+8,z*0.27+14);
-    return Math.max(3,Math.min(18,Math.floor(4+continent*6+hills*3+ridges*4+(detail-0.5)*1.5)));
+    const base=4+continent*6+hills*3+ridges*4+(detail-0.5)*1.5;
+    const lake=lakeAt(x,z);
+    return Math.max(3,Math.min(18,Math.floor(base-(lake?lake.depth:0))));
   }
 
   function buildHouse(cx,cz,groundY) {
@@ -85,11 +105,11 @@ export function generateVoxelWorld({ seed = 20261206, radius = 40 } = {}) {
         const type=y===h-1?surface:(y>=h-4?(biome==="desert"?"sand":"dirt"):"stone");
         setBlock(x,y,z,type);
       }
-      // Lacs ponctuels, loin du village, avec une limite de rive continue.
+      // Bassins d'eau formés dans le relief, avec rives en pente et niveau constant.
+      const lake=lakeAt(x,z);
       const villageSafe=Math.abs(x)<=13&&Math.abs(z)<=13;
-      const lakeNoise=valueNoise(x*0.055+503+seed*0.0001,z*0.055-503);
-      if(!villageSafe&&biome!=="desert"&&h<=6&&lakeNoise>0.76) {
-        for(let y=h;y<6;y++) setBlock(x,y,z,"water");
+      if(!villageSafe&&lake&&h<lake.level) {
+        for(let y=h;y<lake.level;y++) setBlock(x,y,z,"water");
       }
     }
   }
