@@ -49,7 +49,7 @@ Le compagnon GPT-6 peut être piloté par un modèle OpenAI via un petit serveur
 3. Double-clique sur `start-blockland-ai.bat`. Au premier lancement, il crée le fichier `.env`.
 4. Ouvre `.env` dans le Bloc-notes et colle ta clé dans `OPENAI_API_KEY`.
 5. Enregistre le fichier, puis relance `start-blockland-ai.bat`.
-6. Ouvre **http://localhost:8787** dans ton navigateur.
+6. Ouvre **http://127.0.0.1:8787** dans ton navigateur.
 7. Clique sur **JOUER**, puis appuie sur **M**. Le bouton **GPT-6 : EN DIRECT** permet d'arrêter le pilote.
 
 Crée ta clé API dans le tableau de bord OpenAI : https://platform.openai.com/api-keys.
@@ -68,7 +68,7 @@ Les images envoyées au modèle comptent dans la facturation API. Vérifie les t
 - Le serveur écoute uniquement sur `127.0.0.1` (localhost), pas sur Internet.
 - `.env` est ignoré par Git. Ne publie jamais ce fichier et ne partage pas ta clé.
 - Le bouton **GPT-6 : EN DIRECT** arrête les appels API. Échap met le jeu en pause ; le pilote attend que la partie reprenne.
-- La version Render publique ne peut pas appeler le serveur local : pour piloter GPT-6, ouvre la version locale à l'adresse `http://localhost:8787`.
+- La version Render publique ne peut pas appeler le serveur local : pour piloter GPT-6, ouvre la version locale à l'adresse `http://127.0.0.1:8787`.
 
 ## Lancer le jeu sans pilote IA
 
