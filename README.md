@@ -23,11 +23,9 @@ python -m http.server 8000
 
 Puis visite http://localhost:8000.
 
-## Déploiement GitHub Pages
+## Jouer en ligne
 
-Le workflow `.github/workflows/pages.yml` prépare et publie le site à chaque push sur `main`.
-
-Le workflow tente d'activer GitHub Pages automatiquement avec les permissions du dépôt, puis publie le contenu à chaque push sur `main`. Si GitHub bloque cette activation automatique, il faudra choisir **Settings → Pages → Build and deployment → GitHub Actions** une seule fois.
+Le prototype est publié sur Render : **https://blockland-voxel.onrender.com**. Le site se redéploie automatiquement à chaque nouveau commit sur `main`. Le tableau de bord du service est disponible à l'adresse https://dashboard.render.com/static/srv-dcatfbe8bjmc73bcmi30.
 
 ## Fonctions incluses
 
