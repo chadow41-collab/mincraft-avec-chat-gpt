@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#17251d">
+  <meta name="description" content="Blockland, un petit monde voxel 3D jouable directement dans le navigateur.">
+  <title>BLOCKLAND — monde voxel</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f8f6e8;background:#17251d;font-synthesis:none}
+    *{box-sizing:border-box}
+    html,body{width:100%;height:100%;margin:0;overflow:hidden}
+    body{background:#83c6ee}
+    #game{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
+    .hud{position:fixed;inset:0;pointer-events:none;user-select:none;text-shadow:0 2px 3px #15261d}
+    .brand{position:absolute;top:18px;left:20px;display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.13em;font-size:13px}
+    .brand-mark{width:27px;height:27px;background:linear-gradient(135deg,#a4d76d 0 50%,#5b9b48 50%);border:2px solid #f3edcb;box-shadow:3px 3px 0 #28462d}
+    .stats{position:absolute;top:18px;right:20px;display:flex;gap:8px;align-items:center;font-size:12px}
+    .chip{padding:8px 11px;background:#14251dc9;border:1px solid #ffffff38;border-radius:8px;backdrop-filter:blur(8px)}
+    #crosshair{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);opacity:.94}
+    #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;border:1px solid #18251d;box-shadow:0 0 2px #17251d}
+    #crosshair:before{width:2px;height:18px;left:8px;top:0}
+    #crosshair:after{height:2px;width:18px;left:0;top:8px}
+    .bottom{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px}
+    .vitals{display:flex;gap:5px;align-items:center;font-size:17px;letter-spacing:1px}
+    .vitals span{filter:drop-shadow(0 2px 1px #17251d)}
+    #hotbar{display:flex;gap:5px;padding:7px;background:#101b16c9;border:1px solid #ffffff58;border-radius:10px;box-shadow:0 5px 22px #12211655;backdrop-filter:blur(10px)}
+    .slot{position:relative;width:49px;height:49px;border:1px solid #d6dfbe8a;border-radius:6px;background:#25382dc9;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;font:700 10px inherit}
+    .slot.selected{outline:3px solid #f5ebad;outline-offset:1px;background:#596c42}
+    .slot .swatch{width:23px;height:23px;border:2px solid #e8e4c4;box-shadow:2px 2px 0 #1118}
+    .slot small{position:absolute;top:3px;left:5px;font-size:9px;color:#d4dfcb}
+    .slot em{position:absolute;bottom:2px;font-style:normal;font-size:8px;color:#e8e4c4}
+    .hint{font-size:11px;color:#f5f1dc;background:#102019b8;padding:6px 10px;border-radius:6px}
+    #toast{position:absolute;top:65px;left:50%;transform:translateX(-50%);font-size:12px;background:#14251de8;padding:9px 13px;border:1px solid #ffffff40;border-radius:8px;opacity:0;transition:opacity .2s}
+    #toast.show{opacity:1}
+    #help{position:absolute;top:62px;left:20px;width:min(280px,calc(100vw - 40px));padding:13px 15px;background:#14251de8;border:1px solid #ffffff40;border-radius:9px;font-size:12px;line-height:1.75;display:none}
+    #help.show{display:block}
+    #help strong{color:#d8efa9}
+    #overlay{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(135deg,#14251dce,#172d25b8);backdrop-filter:blur(5px);z-index:5}
+    #overlay.hidden{display:none}
+    .panel{width:min(520px,calc(100vw - 34px));padding:30px;background:linear-gradient(145deg,#243d2c,#17291f);border:1px solid #d8e6bf66;border-radius:16px;box-shadow:0 18px 70px #07130d90;text-align:center}
+    .panel .eyebrow{font-size:10px;font-weight:800;letter-spacing:.28em;color:#bbd98e}
+    .panel h1{font-size:clamp(34px,8vw,56px);line-height:1;margin:13px 0 10px;letter-spacing:.08em}
+    .panel h1 span{color:#acd878}
+    .panel p{font-size:13px;color:#d5dec9;line-height:1.65;margin:10px auto 20px;max-width:390px}
+    .actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
+    button{font:inherit}
+    .primary,.secondary{padding:12px 20px;border-radius:8px;border:1px solid transparent;font-size:13px;font-weight:850;cursor:pointer}
+    .primary{background:#b4df7a;color:#1b2b1d;box-shadow:0 4px 0 #5d8a43}
+    .primary:hover{background:#c9ec91;transform:translateY(-1px)}
+    .secondary{background:#ffffff12;border-color:#ffffff44;color:#f4f1df}
+    .secondary:hover{background:#ffffff20}
+    .controls-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:20px 0 0}
+    .key-card{padding:8px 4px;background:#101d16aa;border:1px solid #ffffff24;border-radius:7px;font-size:10px;color:#d7dfcd}
+    .key-card b{display:block;color:#fff;font-size:12px;margin-bottom:3px}
+    .footer-note{margin-top:18px!important;margin-bottom:0!important;font-size:10px!important;color:#9eaf99!important}
+    @media(max-width:600px){.brand{top:12px;left:12px}.stats{top:12px;right:12px}.chip{padding:6px 8px;font-size:10px}.slot{width:37px;height:42px}.slot .swatch{width:19px;height:19px}.bottom{bottom:max(12px,env(safe-area-inset-bottom))}#help{left:12px;top:52px}}
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Monde 3D Blockland"></canvas>
+  <div class="hud">
+    <div class="brand"><span class="brand-mark"></span><span>BLOCKLAND</span></div>
+    <div class="stats"><span class="chip" id="coords">X 0 · Y 0 · Z 0</span><span class="chip" id="clock">JOUR 01 · 08:00</span><span class="chip">H : AIDE</span></div>
+    <div id="crosshair"></div>
+    <div id="toast"></div>
+    <div id="help">
+      <strong>COMMANDES</strong><br>
+      WASD — se déplacer · Souris — regarder<br>
+      ESPACE — sauter · SHIFT — courir<br>
+      Clic gauche — casser un bloc<br>
+      Clic droit — poser le bloc sélectionné<br>
+      1 à 9 — choisir un bloc · H — aide<br>
+      ESC — libérer la souris / pause
+    </div>
+    <div class="bottom">
+      <div class="vitals" aria-label="Énergie et vie"><span>♥ ♥ ♥ ♥ ♥</span><span>◆ ◆ ◆ ◆ ◆</span></div>
+      <div id="hotbar"></div>
+      <div class="hint">1–9 sélectionner · clic gauche casser · clic droit construire</div>
+    </div>
+  </div>
+  <div id="overlay">
+    <div class="panel">
+      <div class="eyebrow">UN PETIT MONDE À EXPLORER</div>
+      <h1>BLOCK<span>LAND</span></h1>
+      <p id="panel-copy">Explore un monde de blocs généré en 3D. Construis, creuse et façonne ton terrain directement dans le navigateur.</p>
+      <div class="actions">
+        <button class="primary" id="start">JOUER</button>
+        <button class="secondary" id="new-world">NOUVEAU MONDE</button>
+      </div>
+      <div class="controls-grid">
+        <div class="key-card"><b>W A S D</b>Marcher</div>
+        <div class="key-card"><b>SOURIS</b>Regarder</div>
+        <div class="key-card"><b>CLIC</b>Construire</div>
+        <div class="key-card"><b>ESPACE</b>Sauter</div>
+      </div>
+      <p class="footer-note">Prototype indépendant · Sauvegarde locale automatique · Souris et clavier recommandés</p>
+    </div>
+  </div>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js";
+
+    const canvas = document.getElementById("game");
+    const overlay = document.getElementById("overlay");
+    const startButton = document.getElementById("start");
+    const newWorldButton = document.getElementById("new-world");
+    const panelCopy = document.getElementById("panel-copy");
+    const hotbar = document.getElementById("hotbar");
+    const toastNode = document.getElementById("toast");
+    const coordsNode = document.getElementById("coords");
+    const clockNode = document.getElementById("clock");
+    const helpNode = document.getElementById("help");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8bcaf0);
+    scene.fog = new THREE.Fog(0x8bcaf0, 27, 78);
+
+    const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 150);
+    camera.rotation.order = "YXZ";
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const hemisphere = new THREE.HemisphereLight(0xc9e9ff, 0x5b7042, 1.8);
+    scene.add(hemisphere);
+    const sun = new THREE.DirectionalLight(0xfff0cf, 2.0);
+    sun.position.set(-25, 45, 20);
+    scene.add(sun);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+    const worldBlocks = new Map();
+    const meshes = [];
+    const blockSize = 1;
+    const worldRadius = 22;
+    const SAVE_KEY = "blockland-save-v1";
+    const blockNames = ["Herbe", "Terre", "Pierre", "Bois", "Feuilles", "Sable", "Brique", "Verre", "Eau"];
+    const blockTypes = ["grass", "dirt", "stone", "wood", "leaves", "sand", "brick", "glass", "water"];
+    const blockColors = ["#6eaa46", "#8b5a37", "#858b91", "#a27442", "#4d8c43", "#d9c17b", "#9d5140", "#8dc8d9", "#438fc1"];
+    const selected = { index: 0 };
+    const solidTypes = new Set(["grass","dirt","stone","wood","leaves","sand","brick","glass"]);
+    const tempMatrix = new THREE.Matrix4();
+    const tempObject = new THREE.Object3D();
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 6.2;
+    const centerScreen = new THREE.Vector2(0, 0);
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.025, 1.025, 1.025)),
+      new THREE.LineBasicMaterial({ color: 0xfff4be, transparent: true, opacity: 0.95 })
+    );
+    outline.visible = false;
+    scene.add(outline);
+
+    const keyOf = (x,y,z) => x + "," + y + "," + z;
+    const decodeKey = key => key.split(",").map(Number);
+    const hasBlock = (x,y,z) => worldBlocks.has(keyOf(x,y,z));
+    function setBlock(x,y,z,type) {
+      if (Math.abs(x) > worldRadius || Math.abs(z) > worldRadius || y < -5 || y > 45) return;
+      worldBlocks.set(keyOf(x,y,z), type);
+    }
+    function removeBlock(x,y,z) { worldBlocks.delete(keyOf(x,y,z)); }
+    function hash(x,z) {
+      const n = Math.sin(x * 127.1 + z * 311.7 + 78.233) * 43758.5453;
+      return n - Math.floor(n);
+    }
+    function terrainHeight(x,z) {
+      return Math.floor(3 + Math.sin(x * 0.21) * 1.7 + Math.cos(z * 0.18) * 1.5 + (hash(x,z) - 0.5) * 2.0);
+    }
+
+    function makeTexture(base, accents, seed) {
+      const c = document.createElement("canvas");
+      c.width = 16; c.height = 16;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = base; ctx.fillRect(0,0,16,16);
+      let n = seed || 1;
+      for (let i=0;i<42;i++) {
+        n = (n * 1664525 + 1013904223) >>> 0;
+        ctx.fillStyle = accents[n % accents.length];
+        const x = (n >>> 8) % 16;
+        const y = (n >>> 16) % 16;
+        const s = 1 + ((n >>> 24) % 2);
+        ctx.fillRect(x,y,s,s);
+      }
+      const texture = new THREE.CanvasTexture(c);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    }
+
+    const dirtMat = new THREE.MeshLambertMaterial({ map: makeTexture("#875936",["#9b6b43","#70472e","#a77a4a"],2) });
+    const stoneMat = new THREE.MeshLambertMaterial({ map: makeTexture("#858b91",["#737a80","#a5aaad","#666e75"],3) });
+    const grassTop = new THREE.MeshLambertMaterial({ map: makeTexture("#65a63d",["#79b84d","#4e9135","#8ac65a"],4) });
+    const grassSide = new THREE.MeshLambertMaterial({ map: makeTexture("#7b9f45",["#8b5d37","#8b5d37","#69a841","#9f6b3f"],5) });
+    const woodSide = new THREE.MeshLambertMaterial({ map: makeTexture("#9b6b3c",["#784c2c","#b17c48","#80532f"],6) });
+    const woodEnd = new THREE.MeshLambertMaterial({ map: makeTexture("#c09259",["#9d7042","#d7ad71","#a77b4b"],7) });
+    const leafMat = new THREE.MeshLambertMaterial({ map: makeTexture("#4c8b3e",["#387a36","#67a84c","#75b855"],8) });
+    const sandMat = new THREE.MeshLambertMaterial({ map: makeTexture("#d5be7c",["#ead496","#c5ad6a","#f0dfab"],9) });
+    const brickMat = new THREE.MeshLambertMaterial({ map: makeTexture("#9c5140",["#b96852","#743b35","#d18b69"],10) });
+    const glassMat = new THREE.MeshLambertMaterial({ color: 0x9bd5df, transparent: true, opacity: 0.48 });
+    const waterMat = new THREE.MeshLambertMaterial({ color: 0x438fc1, transparent: true, opacity: 0.72, depthWrite: false });
+    const materials = {
+      grass:[grassSide,grassSide,dirtMat,dirtMat,grassTop,dirtMat],
+      dirt:dirtMat, stone:stoneMat, wood:[woodSide,woodSide,woodEnd,woodEnd,woodSide,woodSide],
+      leaves:leafMat, sand:sandMat, brick:brickMat, glass:glassMat, water:waterMat
+    };
+    const boxGeometry = new THREE.BoxGeometry(blockSize,blockSize,blockSize);
+
+    function generateWorld() {
+      worldBlocks.clear();
+      for (let x=-worldRadius;x<=worldRadius;x++) {
+        for (let z=-worldRadius;z<=worldRadius;z++) {
+          const h = terrainHeight(x,z);
+          for (let y=-3;y<h;y++) {
+            const type = y === h-1 ? "grass" : (y >= h-3 ? "dirt" : "stone");
+            setBlock(x,y,z,type);
+          }
+          if (h <= 2) setBlock(x,2,z,"water");
+        }
+      }
+      let treeCount = 0;
+      for (let x=-worldRadius+3;x<worldRadius-2;x+=4) {
+        for (let z=-worldRadius+3;z<worldRadius-2;z+=4) {
+          if (treeCount >= 32 || hash(x*3,z*7) < 0.54) continue;
+          const h = terrainHeight(x,z);
+          if (h < 2) continue;
+          const trunk = 3 + Math.floor(hash(z,x) * 2);
+          for (let y=0;y<trunk;y++) setBlock(x,h+y,"wood");
+          const crown = h + trunk - 1;
+          for (let dx=-2;dx<=2;dx++) for (let dz=-2;dz<=2;dz++) for (let dy=-1;dy<=2;dy++) {
+            if (Math.abs(dx)+Math.abs(dz)+Math.max(0,dy) > 4) continue;
+            if (dx===0 && dz===0 && dy<1) continue;
+            if (hash(x+dx*11,z+dz*13+dy) > 0.11) setBlock(x+dx,crown+dy,z+dz,"leaves");
+          }
+          treeCount++;
+        }
+      }
+      for (let i=0;i<24;i++) {
+        const x=Math.floor(hash(i,31)*38)-19, z=Math.floor(hash(72,i)*38)-19;
+        const h=terrainHeight(x,z);
+        if(h>2) setBlock(x,h,z,"sand");
+      }
+      rebuildMeshes();
+    }
+
+    function rebuildMeshes() {
+      while(worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+      meshes.length=0;
+      const grouped = {};
+      for (const [key,type] of worldBlocks) {
+        if (!grouped[type]) grouped[type]=[];
+        grouped[type].push(decodeKey(key));
+      }
+      for (const type of blockTypes) {
+        const cells=grouped[type];
+        if (!cells || !cells.length) continue;
+        const mesh = new THREE.InstancedMesh(boxGeometry,materials[type],cells.length);
+        mesh.userData.cells=cells;
+        mesh.userData.blockType=type;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        for(let i=0;i<cells.length;i++) {
+          const p=cells[i];
+          tempObject.position.set(p[0],p[1],p[2]);
+          tempObject.updateMatrix();
+          mesh.setMatrixAt(i,tempObject.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate=true;
+        mesh.computeBoundingSphere();
+        worldGroup.add(mesh);
+        meshes.push(mesh);
+      }
+    }
+
+    generateWorld();
+    const startingGround = terrainHeight(0,0)-0.5;
+    const player = { position:new THREE.Vector3(0,startingGround+0.035,0), velocity:new THREE.Vector3(), radius:0.31, height:1.78, onGround:false };
+    camera.position.set(0,player.position.y+1.62,0);
+    let yaw=0, pitch=0, locked=false, started=false, helpVisible=false;
+    const keys = new Set();
+    let lastTime=performance.now(), elapsed=0, worldTime=0.28, toastTimer=0;
+    let targetCell=null, targetNormal=null;
+
+    function collisionAt(pos) {
+      const minX=Math.floor(pos.x-player.radius+0.5);
+      const maxX=Math.floor(pos.x+player.radius+0.5);
+      const minY=Math.floor(pos.y+0.06+0.5);
+      const maxY=Math.floor(pos.y+player.height-0.05+0.5);
+      const minZ=Math.floor(pos.z-player.radius+0.5);
+      const maxZ=Math.floor(pos.z+player.radius+0.5);
+      for(let x=minX;x<=maxX;x++) for(let y=minY;y<=maxY;y++) for(let z=minZ;z<=maxZ;z++) {
+        const type=worldBlocks.get(keyOf(x,y,z));
+        if(type && solidTypes.has(type)) return {x,y,z};
+      }
+      return null;
+    }
+    function groundBelow(pos) {
+      const x0=Math.floor(pos.x-player.radius+0.5), x1=Math.floor(pos.x+player.radius+0.5);
+      const z0=Math.floor(pos.z-player.radius+0.5), z1=Math.floor(pos.z+player.radius+0.5);
+      let top=-Infinity;
+      const feetCell=Math.floor(pos.y+0.5);
+      for(let x=x0;x<=x1;x++) for(let z=z0;z<=z1;z++) {
+        for(let y=feetCell;y>=feetCell-2;y--) {
+          const type=worldBlocks.get(keyOf(x,y,z));
+          if(type && solidTypes.has(type)) { top=Math.max(top,y+0.51); break; }
+        }
+      }
+      return top;
+    }
+
+    function showToast(message) {
+      toastNode.textContent=message;
+      toastNode.classList.add("show");
+      toastTimer=2.1;
+    }
+    function makeHotbar() {
+      hotbar.innerHTML="";
+      blockNames.forEach((name,index)=>{
+        const slot=document.createElement("button");
+        slot.className="slot"+(index===selected.index?" selected":"");
+        slot.type="button";
+        slot.title=(index+1)+" — "+name;
+        slot.innerHTML="<small>"+(index+1)+"</small><span class='swatch' style='background:"+blockColors[index]+"'></span><em>"+name+"</em>";
+        slot.addEventListener("click",()=>selectSlot(index));
+        hotbar.appendChild(slot);
+      });
+    }
+    function selectSlot(index) {
+      selected.index=(index+9)%9;
+      [...hotbar.children].forEach((el,i)=>el.classList.toggle("selected",i===selected.index));
+      showToast(blockNames[selected.index]+" sélectionné");
+    }
+    makeHotbar();
+
+    function saveGame(silent) {
+      try {
+        const data={blocks:Array.from(worldBlocks.entries()),position:player.position.toArray(),yaw,pitch,worldTime};
+        localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+        if(!silent) showToast("Monde sauvegardé sur cet appareil");
+      } catch(error) {
+        if(!silent) showToast("Sauvegarde impossible sur ce navigateur");
+      }
+    }
+    function loadGame() {
+      try {
+        const raw=localStorage.getItem(SAVE_KEY);
+        if(!raw) return false;
+        const data=JSON.parse(raw);
+        if(!Array.isArray(data.blocks)) return false;
+        worldBlocks.clear();
+        for(const entry of data.blocks) if(Array.isArray(entry) && typeof entry[0]==="string" && blockTypes.includes(entry[1])) worldBlocks.set(entry[0],entry[1]);
+        if(Array.isArray(data.position) && data.position.length===3) player.position.fromArray(data.position);
+        yaw=Number(data.yaw)||0; pitch=Number(data.pitch)||0; worldTime=Number(data.worldTime)||0.28;
+        camera.rotation.set(pitch,yaw,0,"YXZ");
+        camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+        rebuildMeshes();
+        return true;
+      } catch(error) { return false; }
+    }
+
+    function startGame() {
+      started=true;
+      overlay.classList.add("hidden");
+      helpNode.classList.remove("show");
+      canvas.requestPointerLock?.();
+      saveGame(true);
+    }
+    startButton.addEventListener("click",startGame);
+    newWorldButton.addEventListener("click",()=>{
+      localStorage.removeItem(SAVE_KEY);
+      generateWorld();
+      player.position.set(0,terrainHeight(0,0)-0.5+0.035,0);
+      player.velocity.set(0,0,0);
+      yaw=0;pitch=0;worldTime=0.28;
+      camera.rotation.set(pitch,yaw,0,"YXZ");
+      camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+      panelCopy.textContent="Nouveau monde généré. Explore, casse et place des blocs à ta guise.";
+      showToast("Nouveau monde créé");
+    });
+    document.addEventListener("pointerlockchange",()=>{
+      locked=document.pointerLockElement===renderer.domElement;
+      if(!locked && started) {
+        overlay.classList.remove("hidden");
+        startButton.textContent="REPRENDRE";
+        panelCopy.textContent="Le jeu est en pause. Reprends pour retourner dans ton monde.";
+      } else if(locked) overlay.classList.add("hidden");
+    });
+    canvas.addEventListener("click",()=>{
+      if(started && !locked) canvas.requestPointerLock?.();
+    });
+    document.addEventListener("mousemove",event=>{
+      if(!locked) return;
+      yaw-=event.movementX*0.0023;
+      pitch-=event.movementY*0.0023;
+      pitch=Math.max(-Math.PI/2+0.04,Math.min(Math.PI/2-0.04,pitch));
+      camera.rotation.set(pitch,yaw,0,"YXZ");
+    });
+    document.addEventListener("keydown",event=>{
+      if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.code)) event.preventDefault();
+      keys.add(event.code);
+      if(event.code.startsWith("Digit")) {
+        const n=Number(event.code.slice(5));
+        if(n>=1&&n<=9) selectSlot(n-1);
+      }
+      if(event.code==="KeyH") {
+        helpVisible=!helpVisible;
+        helpNode.classList.toggle("show",helpVisible);
+      }
+      if(event.code==="KeyP" && started) saveGame(false);
+    });
+    document.addEventListener("keyup",event=>keys.delete(event.code));
+    window.addEventListener("blur",()=>keys.clear());
+    document.addEventListener("contextmenu",event=>event.preventDefault());
+
+    function getTarget() {
+      raycaster.setFromCamera(centerScreen,camera);
+      const hits=raycaster.intersectObjects(meshes,false);
+      if(!hits.length) return null;
+      const hit=hits[0],cell=hit.object.userData.cells[hit.instanceId];
+      if(!cell) return null;
+      const normal=hit.face.normal.clone().round();
+      return {cell,normal,type:hit.object.userData.blockType,hit};
+    }
+    function breakTarget() {
+      const target=getTarget();
+      if(!target) return;
+      if(target.cell[1] < -2) return;
+      removeBlock(target.cell[0],target.cell[1],target.cell[2]);
+      rebuildMeshes();
+      showToast("Bloc cassé");
+    }
+    function placeTarget() {
+      const target=getTarget();
+      if(!target) return;
+      const x=target.cell[0]+Math.round(target.normal.x);
+      const y=target.cell[1]+Math.round(target.normal.y);
+      const z=target.cell[2]+Math.round(target.normal.z);
+      if(hasBlock(x,y,z)) return;
+      const candidate={x,y,z};
+      const minX=player.position.x-player.radius, maxX=player.position.x+player.radius;
+      const minY=player.position.y, maxY=player.position.y+player.height;
+      const minZ=player.position.z-player.radius, maxZ=player.position.z+player.radius;
+      if(x+0.5>minX&&x-0.5<maxX&&y+0.5>minY&&y-0.5<maxY&&z+0.5>minZ&&z-0.5<maxZ) {
+        showToast("Impossible de placer un bloc sur toi"); return;
+      }
+      setBlock(x,y,z,blockTypes[selected.index]);
+      rebuildMeshes();
+      showToast(blockNames[selected.index]+" placé");
+    }
+    document.addEventListener("mousedown",event=>{
+      if(!locked) return;
+      if(event.button===0) breakTarget();
+      if(event.button===2) placeTarget();
+    });
+
+    function updatePlayer(dt) {
+      if(!locked) return;
+      const forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
+      const right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
+      const input=new THREE.Vector3();
+      if(keys.has("KeyW")||keys.has("ArrowUp")) input.add(forward);
+      if(keys.has("KeyS")||keys.has("ArrowDown")) input.sub(forward);
+      if(keys.has("KeyD")||keys.has("ArrowRight")) input.add(right);
+      if(keys.has("KeyA")||keys.has("ArrowLeft")) input.sub(right);
+      if(input.lengthSq()>0) input.normalize();
+      const speed=(keys.has("ShiftLeft")||keys.has("ShiftRight"))?8.0:5.1;
+      const dx=input.x*speed*dt, dz=input.z*speed*dt;
+      let next=new THREE.Vector3(player.position.x+dx,player.position.y,player.position.z);
+      if(!collisionAt(next)) player.position.x=next.x;
+      next.set(player.position.x,player.position.y,player.position.z+dz);
+      if(!collisionAt(next)) player.position.z=next.z;
+
+      if((keys.has("Space")||keys.has("Spacebar"))&&player.onGround) {
+        player.velocity.y=7.1; player.onGround=false;
+      }
+      player.velocity.y-=19.5*dt;
+      const oldY=player.position.y;
+      next.set(player.position.x,oldY+player.velocity.y*dt,player.position.z);
+      const collision=collisionAt(next);
+      if(collision && player.velocity.y<=0) {
+        player.position.y=groundBelow({x:player.position.x,y:oldY+player.velocity.y*dt,z:player.position.z});
+        player.velocity.y=0; player.onGround=true;
+      } else if(collision && player.velocity.y>0) {
+        player.position.y=collision.y-0.5-player.height-0.015;
+        player.velocity.y=0;
+      } else {
+        player.position.y=next.y;
+        player.onGround=false;
+      }
+      if(player.position.y < -10) {
+        player.position.set(0,terrainHeight(0,0)+0.55,0);
+        player.velocity.set(0,0,0);
+        showToast("Retour au point de départ");
+      }
+      camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+    }
+
+    function updateTarget() {
+      const target=getTarget();
+      if(target) {
+        targetCell=target.cell;
+        targetNormal=target.normal;
+        outline.visible=true;
+        outline.position.set(target.cell[0],target.cell[1],target.cell[2]);
+      } else {
+        targetCell=null;targetNormal=null;outline.visible=false;
+      }
+    }
+
+    function updateDayNight(dt) {
+      worldTime=(worldTime+dt*0.008)%1;
+      const sunAngle=worldTime*Math.PI*2-Math.PI/2;
+      const daylight=Math.max(0.13,Math.sin(sunAngle)*0.82+0.18);
+      sun.position.set(Math.cos(sunAngle)*40,Math.sin(sunAngle)*50,24);
+      sun.intensity=0.18+daylight*2.15;
+      hemisphere.intensity=0.45+daylight*1.55;
+      const sky=new THREE.Color().setRGB(
+        0.045+daylight*0.49,
+        0.075+daylight*0.62,
+        0.14+daylight*0.72
+      );
+      scene.background=sky;
+      scene.fog.color.copy(sky);
+      const minutes=Math.floor(worldTime*24*60);
+      const hour=Math.floor(minutes/60), minute=minutes%60;
+      clockNode.textContent="JOUR 01 · "+String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0");
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt=Math.min((now-lastTime)/1000,0.04);
+      lastTime=now;elapsed+=dt;
+      if(started && locked) {
+        updatePlayer(dt);
+        updateTarget();
+      }
+      updateDayNight(dt);
+      if(toastTimer>0) { toastTimer-=dt; if(toastTimer<=0) toastNode.classList.remove("show"); }
+      if(Math.floor(elapsed)%2===0) {
+        coordsNode.textContent="X "+Math.floor(player.position.x)+" · Y "+Math.floor(player.position.y)+" · Z "+Math.floor(player.position.z);
+      }
+      if(elapsed>30) { saveGame(true); elapsed=0; }
+      renderer.render(scene,camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener("resize",()=>{
+      camera.aspect=window.innerWidth/window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth,window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
+    });
+    window.addEventListener("beforeunload",()=>saveGame(true));
+
+    const restored=loadGame();
+    if(restored) {
+      panelCopy.textContent="Ton dernier monde a été restauré. Reprends ta partie exactement où tu l'avais laissée.";
+      showToast("Sauvegarde restaurée");
+    }
+
+    // API de test pour les agents et outils de navigateur : état, déplacement et actions voxel.
+    window.blocklandAPI = {
+      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started}),
+      setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));camera.rotation.set(pitch,yaw,0,"YXZ");},
+      move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
+      jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
+      select:(index)=>selectSlot(Math.max(0,Math.min(8,Number(index)||0))),
+      breakAt:(x,y,z)=>{if(hasBlock(x,y,z)){removeBlock(x,y,z);rebuildMeshes();return true;}return false;},
+      placeAt:(x,y,z,type)=>{if(hasBlock(x,y,z)||!blockTypes.includes(type))return false;setBlock(x,y,z,type);rebuildMeshes();return true;},
+      save:()=>saveGame(false)
+    };
+  </script>
+</body>
+</html>
