@@ -535,11 +535,13 @@
           body:JSON.stringify({image:captureGameFrame(),gameState:getGameStateForAI()})
         });
         const data=await response.json().catch(()=>({}));
+        if(!aiPilotRunning) return;
         if(!response.ok) throw new Error(data.error||"Le pilote IA n'a pas répondu.");
         if(!data.action) throw new Error("Aucune action reçue du pilote IA.");
         aiPilotModel=data.model||aiPilotModel;
         applyCompanionAIAction(data.action);
-        aiPilotNote.textContent="GPT-6 pilote le compagnon · "+aiPilotModel;
+        const aiMessage=typeof data.action.say==="string"&&data.action.say.trim()?data.action.say.trim():data.action.goal;
+        aiPilotNote.textContent=aiMessage?"GPT-6 : "+aiMessage:"GPT-6 pilote le compagnon · "+aiPilotModel;
       } catch(error) {
         stopAIPilot(error.message||"Erreur du pilote IA");
         aiPilotNote.textContent="Pilote arrêté : "+(error.message||"erreur inconnue");
