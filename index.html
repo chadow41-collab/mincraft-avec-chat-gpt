@@ -102,6 +102,7 @@
   </div>
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js";
+    import { generateVoxelWorld, VILLAGE_GROUND, VILLAGE_SPAWN } from "./terrain-generator.js";
 
     const canvas = document.getElementById("game");
     const overlay = document.getElementById("overlay");
@@ -166,38 +167,7 @@
     }
     function removeBlock(x,y,z) { worldBlocks.delete(keyOf(x,y,z)); }
     let worldSeed = 20261206;
-    const VILLAGE_GROUND = 7;
-    const SPAWN_POSITION = { x: 0, z: 8 };
-
-    function hash(x,z) {
-      const n = Math.sin(x * 127.1 + z * 311.7 + worldSeed * 0.017 + 78.233) * 43758.5453;
-      return n - Math.floor(n);
-    }
-    function smoothNoise(t) { return t * t * (3 - 2 * t); }
-    function lerp(a,b,t) { return a + (b - a) * t; }
-    function valueNoise(x,z) {
-      const x0 = Math.floor(x), z0 = Math.floor(z);
-      const tx = smoothNoise(x - x0), tz = smoothNoise(z - z0);
-      const a = lerp(hash(x0,z0), hash(x0+1,z0), tx);
-      const b = lerp(hash(x0,z0+1), hash(x0+1,z0+1), tx);
-      return lerp(a,b,tz);
-    }
-    function biomeAt(x,z) {
-      const climate = valueNoise(x * 0.045 + 73.2, z * 0.045 - 31.7);
-      if (climate < 0.24) return "desert";
-      if (climate > 0.70) return "forest";
-      return "plains";
-    }
-    function terrainHeight(x,z) {
-      // Un plateau plat et sûr garde le village et le point de départ au sec.
-      if (Math.abs(x) <= 10 && Math.abs(z) <= 10) return VILLAGE_GROUND;
-      const continent = valueNoise(x * 0.035 + 12, z * 0.035 - 9);
-      const hills = valueNoise(x * 0.11 - 37, z * 0.11 + 21);
-      const ridges = 1 - Math.abs(valueNoise(x * 0.065 + 91, z * 0.065 + 47) * 2 - 1);
-      const detail = valueNoise(x * 0.27 + 8, z * 0.27 + 14);
-      const height = Math.floor(4 + continent * 6 + hills * 3 + ridges * 4 + (detail - 0.5) * 1.5);
-      return Math.max(3, Math.min(18, height));
-    }
+    const SPAWN_POSITION = VILLAGE_SPAWN;
 
     function makeTexture(base, accents, seed) {
       const c = document.createElement("canvas");
@@ -232,118 +202,18 @@
     const glassMat = new THREE.MeshLambertMaterial({ color: 0x9bd5df, transparent: true, opacity: 0.48 });
     const waterMat = new THREE.MeshLambertMaterial({ color: 0x438fc1, transparent: true, opacity: 0.72, depthWrite: false });
     const materials = {
-      grass:[grassSide,grassSide,dirtMat,dirtMat,grassTop,dirtMat],
+      grass:[grassSide,grassSide,grassTop,dirtMat,grassSide,grassSide],
       dirt:dirtMat, stone:stoneMat, wood:[woodSide,woodSide,woodEnd,woodEnd,woodSide,woodSide],
       leaves:leafMat, sand:sandMat, brick:brickMat, glass:glassMat, water:waterMat
     };
     const boxGeometry = new THREE.BoxGeometry(blockSize,blockSize,blockSize);
 
-    function buildVillageHouse(cx,cz,groundCellY) {
-      const frontZ = cz < 0 ? cz + 2 : cz - 2;
-      // Sol en bois posé au niveau du terrain.
-      for (let dx=-2;dx<=2;dx++) for (let dz=-2;dz<=2;dz++) setBlock(cx+dx,groundCellY,cz+dz,"wood");
-      // Murs en rondins, porte ouverte sur la façade tournée vers la place.
-      for (let y=groundCellY+1;y<=groundCellY+3;y++) {
-        for (let dx=-2;dx<=2;dx++) for (let dz=-2;dz<=2;dz++) {
-          const edge = Math.abs(dx)===2 || Math.abs(dz)===2;
-          if (!edge) continue;
-          const isDoor = (cx+dx===cx && cz+dz===frontZ && y<=groundCellY+2);
-          if (isDoor) continue;
-          const isWindow = y===groundCellY+2 && dz===0 && Math.abs(dx)===2;
-          setBlock(cx+dx,y,cz+dz,isWindow?"glass":"wood");
-        }
-      }
-      // Toit en tuiles rouges à trois niveaux.
-      for (let layer=0;layer<3;layer++) {
-        const inset=layer;
-        const roofY=groundCellY+4+layer;
-        for (let dx=-3+inset;dx<=3-inset;dx++)
-          for (let dz=-3+inset;dz<=3-inset;dz++)
-            setBlock(cx+dx,roofY,cz+dz,"brick");
-      }
-      // Une petite cheminée latérale.
-      setBlock(cx+2,groundCellY+5,cz-1,"stone");
-      setBlock(cx+2,groundCellY+6,cz-1,"stone");
-    }
-
     function generateWorld() {
+      const generated=generateVoxelWorld({seed:worldSeed,radius:worldRadius});
       worldBlocks.clear();
-
-      // 1) Relief continu par bruit multi-échelle et biomes régionaux.
-      for (let x=-worldRadius;x<=worldRadius;x++) {
-        for (let z=-worldRadius;z<=worldRadius;z++) {
-          const h=terrainHeight(x,z);
-          const biome=biomeAt(x,z);
-          const topType=biome==="desert"?"sand":(h>=14?"stone":"grass");
-          for (let y=-3;y<h;y++) {
-            let type="stone";
-            if (y===h-1) type=topType;
-            else if (y>=h-4) type=biome==="desert"?"sand":"dirt";
-            setBlock(x,y,z,type);
-          }
-
-          // Quelques mares et petits lacs éloignés du village, remplis sans trous.
-          const awayFromVillage=Math.abs(x)>15 || Math.abs(z)>15;
-          const basin=valueNoise(x*0.085+500,z*0.085-500);
-          if (awayFromVillage && h<=5 && basin>0.50 && biome!=="desert") {
-            for (let y=h;y<5;y++) setBlock(x,y,z,"water");
-          }
-        }
-      }
-
-      // 2) Arbres plus espacés dans les forêts et plus rares dans les plaines.
-      let treeCount=0;
-      for (let x=-worldRadius+2;x<worldRadius-2;x+=3) {
-        for (let z=-worldRadius+2;z<worldRadius-2;z+=3) {
-          if (treeCount>=125) break;
-          if (Math.hypot(x,z)<13) continue;
-          const biome=biomeAt(x,z);
-          if (biome==="desert") continue;
-          const chance=biome==="forest"?0.43:0.88;
-          if (hash(x*3,z*7)<chance) continue;
-          const h=terrainHeight(x,z);
-          if (h<5 || h>14) continue;
-          const trunk=3+Math.floor(hash(z,x)*3);
-          for (let y=0;y<trunk;y++) setBlock(x,h+y,"wood");
-          const crown=h+trunk-1;
-          for (let dx=-2;dx<=2;dx++) for (let dz=-2;dz<=2;dz++) for (let dy=-1;dy<=2;dy++) {
-            const distance=Math.abs(dx)+Math.abs(dz)+Math.max(0,dy);
-            if (distance>4 || (dx===0 && dz===0 && dy<1)) continue;
-            if (hash(x+dx*11,z+dz*13+dy)>0.10) setBlock(x+dx,crown+dy,z+dz,"leaves");
-          }
-          treeCount++;
-        }
-      }
-
-      // 3) Village de départ : plateau, chemins, quatre maisons et un puits.
-      for (let t=-13;t<=13;t++) {
-        for (let offset=-1;offset<=1;offset++) {
-          let y1=terrainHeight(offset,t)-1;
-          let y2=terrainHeight(t,offset)-1;
-          setBlock(offset,y1,t,"stone");
-          setBlock(t,y2,offset,"stone");
-        }
-      }
-      buildVillageHouse(-7,-7,VILLAGE_GROUND-1);
-      buildVillageHouse(7,-7,VILLAGE_GROUND-1);
-      buildVillageHouse(-7,7,VILLAGE_GROUND-1);
-      buildVillageHouse(7,7,VILLAGE_GROUND-1);
-
-      // Puits central, avec eau contenue dans un rebord de pierre.
-      setBlock(0,VILLAGE_GROUND-1,0,"water");
-      for (let dx=-1;dx<=1;dx++) for (let dz=-1;dz<=1;dz++) {
-        if (dx===0 && dz===0) continue;
-        setBlock(dx,VILLAGE_GROUND, dz,"stone");
-      }
-
-      // Place et cheminements en terre battue autour du puits.
-      for (let t=-5;t<=5;t++) {
-        setBlock(t,VILLAGE_GROUND-1,3,"dirt");
-        setBlock(t,VILLAGE_GROUND-1,-3,"dirt");
-        setBlock(3,VILLAGE_GROUND-1,t,"dirt");
-        setBlock(-3,VILLAGE_GROUND-1,t,"dirt");
-      }
+      for(const [key,type] of generated.blocks) worldBlocks.set(key,type);
       rebuildMeshes();
+      return generated;
     }
 
     function rebuildMeshes() {
