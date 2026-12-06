@@ -72,7 +72,10 @@
       Espace — sauter · Maj — courir<br>
       Clic gauche — casser un bloc<br>
       Clic droit — poser le bloc sélectionné<br>
-      1 à 9 — choisir un bloc<br>
+      Molette — bloc suivant / précédent<br>
+      R / F — bloc suivant / précédent<br>
+      1 à 9 — choisir un bloc (AZERTY ou pavé numérique)<br>
+      M — faire apparaître GPT-6, compagnon automatique<br>
       P — sauvegarder · H — afficher cette légende<br>
       Échap — libérer la souris / pause
     </div>
@@ -261,22 +264,22 @@
     let lastTime=performance.now(), elapsed=0, worldTime=0.28, toastTimer=0;
     let targetCell=null, targetNormal=null;
 
-    function collisionAt(pos) {
-      const minX=Math.floor(pos.x-player.radius+0.5);
-      const maxX=Math.floor(pos.x+player.radius+0.5);
+    function collisionAt(pos, actor=player) {
+      const minX=Math.floor(pos.x-actor.radius+0.5);
+      const maxX=Math.floor(pos.x+actor.radius+0.5);
       const minY=Math.floor(pos.y+0.5);
-      const maxY=Math.floor(pos.y+player.height-0.05+0.5);
-      const minZ=Math.floor(pos.z-player.radius+0.5);
-      const maxZ=Math.floor(pos.z+player.radius+0.5);
+      const maxY=Math.floor(pos.y+actor.height-0.05+0.5);
+      const minZ=Math.floor(pos.z-actor.radius+0.5);
+      const maxZ=Math.floor(pos.z+actor.radius+0.5);
       for(let x=minX;x<=maxX;x++) for(let y=minY;y<=maxY;y++) for(let z=minZ;z<=maxZ;z++) {
         const type=worldBlocks.get(keyOf(x,y,z));
         if(type && solidTypes.has(type)) return {x,y,z};
       }
       return null;
     }
-    function groundBelow(pos) {
-      const x0=Math.floor(pos.x-player.radius+0.5), x1=Math.floor(pos.x+player.radius+0.5);
-      const z0=Math.floor(pos.z-player.radius+0.5), z1=Math.floor(pos.z+player.radius+0.5);
+    function groundBelow(pos, actor=player) {
+      const x0=Math.floor(pos.x-actor.radius+0.5), x1=Math.floor(pos.x+actor.radius+0.5);
+      const z0=Math.floor(pos.z-actor.radius+0.5), z1=Math.floor(pos.z+actor.radius+0.5);
       let top=-Infinity;
       const feetCell=Math.floor(pos.y+0.5);
       for(let x=x0;x<=x1;x++) for(let z=z0;z<=z1;z++) {
@@ -311,6 +314,187 @@
       showToast(blockNames[selected.index]+" sélectionné");
     }
     makeHotbar();
+
+    function cycleSlot(direction) {
+      selectSlot(selected.index+direction);
+    }
+
+    let companion=null;
+    function createNameTag(label) {
+      const tagCanvas=document.createElement("canvas");
+      tagCanvas.width=512; tagCanvas.height=128;
+      const ctx=tagCanvas.getContext("2d");
+      ctx.fillStyle="rgba(18,34,25,0.88)";
+      ctx.fillRect(12,18,488,92);
+      ctx.strokeStyle="#c6e69b"; ctx.lineWidth=7;
+      ctx.strokeRect(12,18,488,92);
+      ctx.fillStyle="#f5f2dd";
+      ctx.font="bold 44px Inter, Arial, sans-serif";
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(label,256,64);
+      const texture=new THREE.CanvasTexture(tagCanvas);
+      texture.colorSpace=THREE.SRGBColorSpace;
+      const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+      sprite.scale.set(2.25,0.56,1);
+      sprite.position.y=2.35;
+      return sprite;
+    }
+
+    function createCompanionAvatar() {
+      const root=new THREE.Group();
+      const shirt=new THREE.MeshLambertMaterial({color:0x355d49});
+      const shirtLight=new THREE.MeshLambertMaterial({color:0x79b95a});
+      const skin=new THREE.MeshLambertMaterial({color:0xe6bb91});
+      const hair=new THREE.MeshLambertMaterial({color:0x3a3028});
+      const trousers=new THREE.MeshLambertMaterial({color:0x354e73});
+      const shoes=new THREE.MeshLambertMaterial({color:0x272d32});
+      const eyes=new THREE.MeshLambertMaterial({color:0x1b252b});
+      function cube(w,h,d,material,x,y,z,parent=root) {
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+        mesh.position.set(x,y,z);
+        parent.add(mesh);
+        return mesh;
+      }
+
+      // Corps carré, bras et jambes séparés pour une animation de marche.
+      cube(0.58,0.66,0.34,shirt,0,1.05,0);
+      cube(0.18,0.46,0.355,shirtLight,0,1.07,-0.01);
+      cube(0.46,0.46,0.43,skin,0,1.63,0);
+      cube(0.47,0.12,0.44,hair,0,1.91,0.01);
+      cube(0.49,0.13,0.12,hair,0,1.77,-0.18);
+      cube(0.075,0.075,0.035,eyes,-0.12,1.64,-0.22);
+      cube(0.075,0.075,0.035,eyes,0.12,1.64,-0.22);
+
+      const armPivots=[];
+      const legPivots=[];
+      for(const side of [-1,1]) {
+        const armPivot=new THREE.Group();
+        armPivot.position.set(side*0.39,1.31,0);
+        root.add(armPivot);
+        cube(0.19,0.57,0.23,shirt,0,-0.28,0,armPivot);
+        cube(0.19,0.18,0.23,skin,0,-0.57,0,armPivot);
+        armPivots.push(armPivot);
+
+        const legPivot=new THREE.Group();
+        legPivot.position.set(side*0.16,0.70,0);
+        root.add(legPivot);
+        cube(0.24,0.58,0.27,trousers,0,-0.28,0,legPivot);
+        cube(0.26,0.17,0.34,shoes,0,-0.58,-0.035,legPivot);
+        legPivots.push(legPivot);
+      }
+      root.add(createNameTag("GPT-6 · COMPAGNON IA"));
+      root.userData.armPivots=armPivots;
+      root.userData.legPivots=legPivots;
+      scene.add(root);
+      return root;
+    }
+
+    function spawnCompanion() {
+      if(companion) {
+        showToast("GPT-6 est déjà dans ton monde");
+        return;
+      }
+      const avatar=createCompanionAvatar();
+      const position=new THREE.Vector3(player.position.x+2.2,player.position.y,player.position.z);
+      companion={
+        position, velocity:new THREE.Vector3(),
+        radius:0.27,height:1.78,onGround:false,
+        group:avatar,walkTime:0,mode:"follow"
+      };
+      avatar.position.copy(position);
+      showToast("GPT-6 est arrivé : il va te suivre");
+    }
+
+    function removeCompanion() {
+      if(!companion) return;
+      scene.remove(companion.group);
+      companion.group.traverse(obj=>{
+        if(obj.isMesh) {
+          obj.geometry.dispose();
+          if(Array.isArray(obj.material)) obj.material.forEach(m=>m.dispose());
+          else if(obj.material) {
+            if(obj.material.map) obj.material.map.dispose();
+            obj.material.dispose();
+          }
+        }
+      });
+      companion=null;
+      showToast("GPT-6 est retourné au menu");
+    }
+
+    function toggleCompanion() {
+      if(companion) removeCompanion();
+      else spawnCompanion();
+    }
+
+    function updateCompanion(dt) {
+      if(!companion) return;
+      const bot=companion;
+      const forward=camera.getWorldDirection(new THREE.Vector3());
+      forward.y=0; forward.normalize();
+      const followTarget=player.position.clone().addScaledVector(forward,-1.85);
+      const desired=new THREE.Vector3().subVectors(followTarget,bot.position);
+      desired.y=0;
+      const distance=desired.length();
+      let moving=false;
+
+      if(distance>0.72) {
+        desired.normalize();
+        const baseAngle=Math.atan2(desired.x,desired.z);
+        const candidates=[0,0.65,-0.65,1.25,-1.25,1.8,-1.8,Math.PI];
+        let moved=false;
+        for(const offset of candidates) {
+          const angle=baseAngle+offset;
+          const dx=Math.sin(angle)*3.25*dt;
+          const dz=Math.cos(angle)*3.25*dt;
+          const next=new THREE.Vector3(bot.position.x+dx,bot.position.y,bot.position.z+dz);
+          if(!collisionAt(next,bot)) {
+            bot.position.x=next.x;
+            bot.position.z=next.z;
+            const face=new THREE.Vector3(dx,0,dz).normalize();
+            bot.group.rotation.y=Math.atan2(-face.x,-face.z);
+            moved=true;
+            moving=true;
+            break;
+          }
+        }
+
+        // Si un bâtiment l'a bloqué et qu'il est très loin, il rejoint le joueur par un côté libre.
+        if(!moved && distance>14) {
+          const around=[[2.4,0],[0,2.4],[-2.4,0],[0,-2.4],[1.8,1.8],[-1.8,1.8],[1.8,-1.8],[-1.8,-1.8]];
+          for(const [ox,oz] of around) {
+            const candidate=new THREE.Vector3(player.position.x+ox,player.position.y,player.position.z+oz);
+            if(!collisionAt(candidate,bot)) {
+              bot.position.copy(candidate);
+              bot.velocity.y=0;
+              break;
+            }
+          }
+        }
+      }
+
+      // Gravité et contact avec le sol, indépendamment du joueur.
+      bot.velocity.y-=19.5*dt;
+      const nextY=new THREE.Vector3(bot.position.x,bot.position.y+bot.velocity.y*dt,bot.position.z);
+      const verticalHit=collisionAt(nextY,bot);
+      if(verticalHit && bot.velocity.y<=0) {
+        const floor=groundBelow(nextY,bot);
+        if(Number.isFinite(floor)) bot.position.y=floor;
+        bot.velocity.y=0;
+        bot.onGround=true;
+      } else if(verticalHit && bot.velocity.y>0) {
+        bot.velocity.y=0;
+      } else {
+        bot.position.y=nextY.y;
+        bot.onGround=false;
+      }
+
+      bot.walkTime+=dt*(moving?9:2);
+      const swing=moving?Math.sin(bot.walkTime)*0.48:0;
+      bot.group.userData.legPivots.forEach((pivot,index)=>pivot.rotation.x=swing*(index===0?1:-1));
+      bot.group.userData.armPivots.forEach((pivot,index)=>pivot.rotation.x=-swing*(index===0?1:-1));
+      bot.group.position.copy(bot.position);
+    }
 
     function saveGame(silent) {
       try {
@@ -377,16 +561,33 @@
     document.addEventListener("keydown",event=>{
       if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.code)) event.preventDefault();
       keys.add(event.code);
-      if(event.code.startsWith("Digit")) {
-        const n=Number(event.code.slice(5));
-        if(n>=1&&n<=9) selectSlot(n-1);
+
+      // Les codes physiques Digit1 à Digit9 fonctionnent aussi sur clavier AZERTY.
+      const digitMatch=event.code.match(/^(?:Digit|Numpad)([1-9])$/);
+      if(digitMatch) {
+        event.preventDefault();
+        selectSlot(Number(digitMatch[1])-1);
       }
+      const azertyNumberKeys={"&":0,"é":1,'"':2,"'":3,"(":4,"-":5,"è":6,"_":7,"ç":8};
+      if(Object.prototype.hasOwnProperty.call(azertyNumberKeys,event.key)) {
+        event.preventDefault();
+        selectSlot(azertyNumberKeys[event.key]);
+      }
+      if(event.code==="KeyR") { event.preventDefault(); cycleSlot(1); }
+      if(event.code==="KeyF") { event.preventDefault(); cycleSlot(-1); }
+      if(event.code==="KeyM" && !event.repeat) { event.preventDefault(); toggleCompanion(); }
       if(event.code==="KeyH") {
         helpVisible=!helpVisible;
         helpNode.classList.toggle("show",helpVisible);
       }
       if(event.code==="KeyP" && started) saveGame(false);
     });
+
+    document.addEventListener("wheel",event=>{
+      if(!started||!locked) return;
+      event.preventDefault();
+      cycleSlot(event.deltaY>0?1:-1);
+    },{passive:false});
     document.addEventListener("keyup",event=>keys.delete(event.code));
     window.addEventListener("blur",()=>keys.clear());
     document.addEventListener("contextmenu",event=>event.preventDefault());
@@ -514,6 +715,7 @@
       lastTime=now;elapsed+=dt;
       if(started && locked) {
         updatePlayer(dt);
+        updateCompanion(dt);
         updateTarget();
       }
       updateDayNight(dt);
@@ -542,7 +744,9 @@
 
     // API de test pour les agents et outils de navigateur : état, déplacement et actions voxel.
     window.blocklandAPI = {
-      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started}),
+      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion}),
+      toggleCompanion,
+      getCompanionState:()=>companion?{position:companion.position.toArray(),mode:companion.mode}:null,
       setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));camera.rotation.set(pitch,yaw,0,"YXZ");},
       move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
       jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
