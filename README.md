@@ -27,7 +27,7 @@ Puis visite http://localhost:8000.
 
 Le workflow `.github/workflows/pages.yml` prépare et publie le site à chaque push sur `main`.
 
-Lors de la première publication, ouvre **Settings → Pages** dans le dépôt et sélectionne **GitHub Actions** comme source de build/deployment. Le workflow publiera ensuite le contenu du dépôt.
+Le workflow tente d'activer GitHub Pages automatiquement avec les permissions du dépôt, puis publie le contenu à chaque push sur `main`. Si GitHub bloque cette activation automatique, il faudra choisir **Settings → Pages → Build and deployment → GitHub Actions** une seule fois.
 
 ## Fonctions incluses
 
