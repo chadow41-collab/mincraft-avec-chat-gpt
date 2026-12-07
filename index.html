@@ -833,7 +833,7 @@
       for(let x=xMin;x<=xMax;x++) {
         post(x,zMin);
         post(x,zMax);
-        if(x<xMax) {
+        if(x<xMax && x!==13) {
           mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+0.54,zMin);
           mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+1.02,zMin);
           mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+0.54,zMax);
@@ -848,9 +848,7 @@
         mobPart(scene,0.14,0.14,1.02,railLight,xMax,groundY+0.54,z+0.5);
         mobPart(scene,0.14,0.14,1.02,railLight,xMax,groundY+1.02,z+0.5);
       }
-      // Petite ouverture côté village pour entrer dans l'enclos.
-      mobPart(scene,0.98,0.12,0.13,railDark,13.5,groundY+0.54,zMin);
-      mobPart(scene,0.98,0.12,0.13,railDark,13.5,groundY+1.02,zMin);
+      // Ouverture laissée libre côté village pour entrer dans l'enclos.
     }
     createSheepPasture();
     const sheepRoute=[
