@@ -188,13 +188,13 @@
     const worldBlocks = new Map();
     const meshes = [];
     const blockSize = 1;
-    const worldRadius = 40;
-    const SAVE_KEY = "blockland-save-v3";
-    const blockNames = ["Herbe", "Terre", "Pierre", "Bois", "Feuilles", "Sable", "Brique", "Verre", "Eau"];
-    const blockTypes = ["grass", "dirt", "stone", "wood", "leaves", "sand", "brick", "glass", "water"];
-    const blockColors = ["#6eaa46", "#8b5a37", "#858b91", "#a27442", "#4d8c43", "#d9c17b", "#9d5140", "#8dc8d9", "#438fc1"];
+    const worldRadius = WORLD_RADIUS;
+    const SAVE_KEY = "blockland-save-v4";
+    const blockNames = ["Herbe", "Terre", "Pierre", "Chêne", "Feuillage", "Sable", "Brique", "Verre", "Eau", "Pavé", "Planches", "Neige", "Glace", "Cristal"];
+    const blockTypes = ["grass", "dirt", "stone", "wood", "leaves", "sand", "brick", "glass", "water", "cobble", "planks", "snow", "ice", "crystal"];
+    const blockColors = ["#6eaa46", "#8b5a37", "#858b91", "#a27442", "#4d8c43", "#d9c17b", "#9d5140", "#8dc8d9", "#438fc1", "#60696e", "#a87645", "#dce8e7", "#91cbd8", "#50bca7"];
     const selected = { index: 0 };
-    const solidTypes = new Set(["grass","dirt","stone","wood","leaves","sand","brick","glass"]);
+    const solidTypes = new Set(["grass","dirt","stone","wood","leaves","sand","brick","glass","cobble","planks","snow","ice","crystal"]);
     const tempMatrix = new THREE.Matrix4();
     const tempObject = new THREE.Object3D();
     const raycaster = new THREE.Raycaster();
@@ -217,45 +217,61 @@
       worldBlocks.set(keyOf(x,y,z), type);
     }
     function removeBlock(x,y,z) { worldBlocks.delete(keyOf(x,y,z)); }
-    let worldSeed = 20261206;
+    let worldSeed = WORLD_SEED;
     const SPAWN_POSITION = VILLAGE_SPAWN;
 
-    function makeTexture(base, accents, seed) {
-      const c = document.createElement("canvas");
-      c.width = 16; c.height = 16;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = base; ctx.fillRect(0,0,16,16);
-      let n = seed || 1;
-      for (let i=0;i<42;i++) {
-        n = (n * 1664525 + 1013904223) >>> 0;
-        ctx.fillStyle = accents[n % accents.length];
-        const x = (n >>> 8) % 16;
-        const y = (n >>> 16) % 16;
-        const s = 1 + ((n >>> 24) % 2);
-        ctx.fillRect(x,y,s,s);
-      }
-      const texture = new THREE.CanvasTexture(c);
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      return texture;
+    const atlasTexture = new THREE.TextureLoader().load("/assets/textures/blockland-atlas.png");
+    atlasTexture.colorSpace=THREE.SRGBColorSpace;
+    atlasTexture.magFilter=THREE.NearestFilter;
+    atlasTexture.minFilter=THREE.NearestFilter;
+    atlasTexture.generateMipmaps=false;
+
+    function atlasMaterial(tile,options={}) {
+      const map=atlasTexture.clone();
+      map.wrapS=THREE.RepeatWrapping;
+      map.wrapT=THREE.ClampToEdgeWrapping;
+      map.repeat.set(1/16,1);
+      map.offset.set(tile/16,0);
+      map.magFilter=THREE.NearestFilter;
+      map.minFilter=THREE.NearestFilter;
+      map.colorSpace=THREE.SRGBColorSpace;
+      map.generateMipmaps=false;
+      map.needsUpdate=true;
+      return new THREE.MeshLambertMaterial({map,...options});
     }
 
-    const dirtMat = new THREE.MeshLambertMaterial({ map: makeTexture("#875936",["#9b6b43","#70472e","#a77a4a"],2) });
-    const stoneMat = new THREE.MeshLambertMaterial({ map: makeTexture("#858b91",["#737a80","#a5aaad","#666e75"],3) });
-    const grassTop = new THREE.MeshLambertMaterial({ map: makeTexture("#65a63d",["#79b84d","#4e9135","#8ac65a"],4) });
-    const grassSide = new THREE.MeshLambertMaterial({ map: makeTexture("#7b9f45",["#8b5d37","#8b5d37","#69a841","#9f6b3f"],5) });
-    const woodSide = new THREE.MeshLambertMaterial({ map: makeTexture("#9b6b3c",["#784c2c","#b17c48","#80532f"],6) });
-    const woodEnd = new THREE.MeshLambertMaterial({ map: makeTexture("#c09259",["#9d7042","#d7ad71","#a77b4b"],7) });
-    const leafMat = new THREE.MeshLambertMaterial({ map: makeTexture("#4c8b3e",["#387a36","#67a84c","#75b855"],8) });
-    const sandMat = new THREE.MeshLambertMaterial({ map: makeTexture("#d5be7c",["#ead496","#c5ad6a","#f0dfab"],9) });
-    const brickMat = new THREE.MeshLambertMaterial({ map: makeTexture("#9c5140",["#b96852","#743b35","#d18b69"],10) });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0x9bd5df, transparent: true, opacity: 0.48 });
-    const waterMat = new THREE.MeshLambertMaterial({ color: 0x438fc1, transparent: true, opacity: 0.72, depthWrite: false });
+    const dirtMat=atlasMaterial(2);
+    const stoneMat=atlasMaterial(3);
+    const grassTop=atlasMaterial(0);
+    const grassSide=atlasMaterial(1);
+    const woodSide=atlasMaterial(4);
+    const woodEnd=atlasMaterial(5);
+    const leafMat=atlasMaterial(6);
+    const sandMat=atlasMaterial(7);
+    const brickMat=atlasMaterial(8);
+    const glassMat=atlasMaterial(9,{transparent:true,opacity:0.62,depthWrite:false});
+    const waterMat=atlasMaterial(10,{transparent:true,opacity:0.76,depthWrite:false});
+    const cobbleMat=atlasMaterial(11);
+    const planksMat=atlasMaterial(12);
+    const snowMat=atlasMaterial(13);
+    const iceMat=atlasMaterial(14,{transparent:true,opacity:0.88});
+    const crystalMat=atlasMaterial(15,{emissive:0x124b41,emissiveIntensity:0.24});
+
     const materials = {
       grass:[grassSide,grassSide,grassTop,dirtMat,grassSide,grassSide],
-      dirt:dirtMat, stone:stoneMat, wood:[woodSide,woodSide,woodEnd,woodEnd,woodSide,woodSide],
-      leaves:leafMat, sand:sandMat, brick:brickMat, glass:glassMat, water:waterMat
+      dirt:dirtMat,
+      stone:stoneMat,
+      wood:[woodSide,woodSide,woodEnd,woodEnd,woodSide,woodSide],
+      leaves:leafMat,
+      sand:sandMat,
+      brick:brickMat,
+      glass:glassMat,
+      water:waterMat,
+      cobble:cobbleMat,
+      planks:planksMat,
+      snow:snowMat,
+      ice:iceMat,
+      crystal:crystalMat
     };
     const boxGeometry = new THREE.BoxGeometry(blockSize,blockSize,blockSize);
 
@@ -357,7 +373,7 @@
       });
     }
     function selectSlot(index) {
-      selected.index=(index+9)%9;
+      selected.index=(index+blockNames.length)%blockNames.length;
       [...hotbar.children].forEach((el,i)=>el.classList.toggle("selected",i===selected.index));
       showToast(blockNames[selected.index]+" sélectionné");
     }
@@ -797,11 +813,11 @@
     startButton.addEventListener("click",startGame);
     newWorldButton.addEventListener("click",()=>{
       localStorage.removeItem(SAVE_KEY);
-      worldSeed=Math.floor(Math.random()*1000000000);
+      worldSeed=WORLD_SEED;
       generateWorld();
       resetPlayerToVillage();
       worldTime=0.28;
-      panelCopy.textContent="Nouveau monde généré. Tu apparais dans le village de départ.";
+      panelCopy.textContent="Le monde fixe BLOCKLAND a été réinitialisé. Le village est toujours au même endroit.";
       showToast("Nouveau monde créé");
     });
     document.addEventListener("pointerlockchange",()=>{
@@ -1014,7 +1030,7 @@
       setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));camera.rotation.set(pitch,yaw,0,"YXZ");},
       move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
       jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
-      select:(index)=>selectSlot(Math.max(0,Math.min(8,Number(index)||0))),
+      select:(index)=>selectSlot(Math.max(0,Math.min(blockNames.length-1,Number(index)||0))),
       breakAt:(x,y,z)=>{if(hasBlock(x,y,z)){removeBlock(x,y,z);rebuildMeshes();return true;}return false;},
       placeAt:(x,y,z,type)=>{if(hasBlock(x,y,z)||!blockTypes.includes(type))return false;setBlock(x,y,z,type);rebuildMeshes();return true;},
       save:()=>saveGame(false)
