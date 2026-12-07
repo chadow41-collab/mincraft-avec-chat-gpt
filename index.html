@@ -820,8 +820,41 @@
       }
       return mobFloorY;
     }
+    function createSheepPasture() {
+      const railDark=mobMat(0x71492f,0.9);
+      const railLight=mobMat(0xb77b4a,0.86);
+      const xMin=12,xMax=17,zMin=-1,zMax=4;
+      const groundY=topOfTerrainAt(14,1);
+      const post=(x,z)=>{
+        const y=topOfTerrainAt(x,z);
+        mobPart(scene,0.20,1.38,0.20,railDark,x,y+0.69,z);
+        mobPart(scene,0.25,0.12,0.25,railLight,x,y+1.32,z);
+      };
+      for(let x=xMin;x<=xMax;x++) {
+        post(x,zMin);
+        post(x,zMax);
+        if(x<xMax) {
+          mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+0.54,zMin);
+          mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+1.02,zMin);
+          mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+0.54,zMax);
+          mobPart(scene,1.02,0.14,0.14,railLight,x+0.5,groundY+1.02,zMax);
+        }
+      }
+      for(let z=zMin+1;z<zMax;z++) {
+        post(xMin,z);
+        post(xMax,z);
+        mobPart(scene,0.14,0.14,1.02,railLight,xMin,groundY+0.54,z+0.5);
+        mobPart(scene,0.14,0.14,1.02,railLight,xMin,groundY+1.02,z+0.5);
+        mobPart(scene,0.14,0.14,1.02,railLight,xMax,groundY+0.54,z+0.5);
+        mobPart(scene,0.14,0.14,1.02,railLight,xMax,groundY+1.02,z+0.5);
+      }
+      // Petite ouverture côté village pour entrer dans l'enclos.
+      mobPart(scene,0.98,0.12,0.13,railDark,13.5,groundY+0.54,zMin);
+      mobPart(scene,0.98,0.12,0.13,railDark,13.5,groundY+1.02,zMin);
+    }
+    createSheepPasture();
     const sheepRoute=[
-      {x:9.9,z:-3.5},{x:10.6,z:-1.6},{x:10.6,z:1.6},{x:9.9,z:3.5}
+      {x:13.2,z:0.1},{x:15.8,z:0.1},{x:15.8,z:2.9},{x:13.2,z:2.9}
     ];
     for(let i=0;i<3;i++) {
       const group=createSheep();
