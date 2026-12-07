@@ -412,7 +412,7 @@
     generateWorld();
     const player = { position:new THREE.Vector3(SPAWN_POSITION.x,VILLAGE_GROUND-0.5+0.035,SPAWN_POSITION.z), velocity:new THREE.Vector3(), radius:0.31, height:1.78, onGround:false };
     let playerHealth=10;
-    let lastDamageAt=0;
+    let lastDamageAt=-Infinity;
     function updateHealthHUD() {
       if(!healthHeartsNode || !healthValueNode) return;
       healthHeartsNode.innerHTML="";
@@ -821,7 +821,7 @@
       return mobFloorY;
     }
     const sheepRoute=[
-      {x:11.5,z:-8.5},{x:14.5,z:-8.0},{x:14.4,z:-3.2},{x:11.2,z:-3.0}
+      {x:9.9,z:-3.5},{x:10.6,z:-1.6},{x:10.6,z:1.6},{x:9.9,z:3.5}
     ];
     for(let i=0;i<3;i++) {
       const group=createSheep();
