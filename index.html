@@ -1331,10 +1331,10 @@
       if(started && locked) {
         updatePlayer(dt);
         updateCompanion(dt);
-        updateTarget();
       }
       updateLocalAvatar(dt);
       updateCamera();
+      if(started && locked) updateTarget();
       updateMultiplayer(dt);
       updateDayNight(dt);
       if(toastTimer>0) { toastTimer-=dt; if(toastTimer<=0) toastNode.classList.remove("show"); }
