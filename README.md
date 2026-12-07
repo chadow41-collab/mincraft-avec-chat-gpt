@@ -31,7 +31,8 @@ Le serveur accepte jusqu'à 12 joueurs par salon. Les codes de salon sont insens
 | Clic gauche | Casser le bloc visé |
 | Clic droit | Poser le bloc sélectionné |
 | Molette | Bloc suivant / précédent |
-| R / F | Bloc suivant / précédent |
+| R | Bloc suivant |
+| F | Basculer entre première et troisième personne (skin visible) |
 | 1 à 9 | Sélection directe des neuf premiers blocs |
 | H | Afficher/masquer la légende |
 | P | Sauvegarder localement |
@@ -45,6 +46,12 @@ Le générateur indépendant terrain-generator.js dessine une carte avec une gra
 Le générateur contient des biomes définis par coordonnées, des collines et crêtes dessinées par fonctions déterministes, des lacs à positions fixes et des arbres placés à la main. Le village est construit à des coordonnées fixes avec quatre maisons, une place, un puits et des chemins. Les autres points d'intérêt sont une tour de guet, une entrée de mine, un pont et les zones de forêt, neige et désert.
 
 Le point de départ est toujours (0, 7, 8) en position de joueur, près du puits du village.
+
+## Village vivant et graphismes
+
+La scène utilise un ciel en dégradé avec étoiles nocturnes, un cycle jour/nuit, un éclairage directionnel et des ombres douces. Les lanternes du village s'allument davantage à la tombée de la nuit.
+
+Le village accueille un golem de fer modélisé en pièces cubiques (armure, lianes et rose) et quatre villageois avec vêtements, chapeaux et professions distincts. Les villageois suivent un circuit fixe autour de la place et ont une animation de marche et de repos. Ces créatures sont des personnages d'ambiance locaux, visibles par tous les joueurs qui chargent la même carte ; elles ne sont pas encore des entités de combat ou d'interaction.
 
 ## Textures, skin et Blockbench
 
@@ -96,7 +103,8 @@ Render prend en charge les connexions WebSocket entrantes sur les Web Services. 
 - 12 joueurs maximum par salon, 40 salons en mémoire.
 - Positions, chat et edits de blocs partagés en temps réel.
 - Les changements de blocs sont conservés en mémoire du serveur uniquement : ils sont perdus si le processus redémarre, si le service gratuit s'endort/redémarre ou lors d'un redéploiement.
-- Pas encore de comptes, inventaire persistant, sauvegarde de monde en base de données, mobs, crafting ou protection de parcelles.
+- Les villageois et le golem sont des personnages d'ambiance : pas encore de combat, d'échanges, de quêtes ou d'IA de foule.
+- Pas encore de comptes, inventaire persistant, sauvegarde de monde en base de données, crafting ou protection de parcelles.
 - Les collisions restent gérées principalement côté navigateur ; le serveur contrôle les coordonnées, le débit des événements et la portée des modifications de blocs.
 
 ## Structure du dépôt
