@@ -16,7 +16,25 @@
     .brand{position:absolute;top:18px;left:20px;display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.13em;font-size:13px}
     .brand-mark{width:27px;height:27px;background:linear-gradient(135deg,#a4d76d 0 50%,#5b9b48 50%);border:2px solid #f3edcb;box-shadow:3px 3px 0 #28462d}
     .stats{position:absolute;top:18px;right:20px;display:flex;gap:8px;align-items:center;font-size:12px}
-    .ai-pilot-toggle{position:absolute;top:61px;right:20px;pointer-events:auto;border:1px solid #d5e5bb88;background:#14251de8;color:#f5f2df;border-radius:8px;padding:8px 12px;font:800 11px inherit;letter-spacing:.04em;cursor:pointer;box-shadow:0 3px 12px #10201566}
+    .ai-pilot-toggle{position:absolute;top:61px;right:145px;pointer-events:auto;border:1px solid #d5e5bb88;background:#14251de8;color:#f5f2df;border-radius:8px;padding:8px 12px;font:800 11px inherit;letter-spacing:.04em;cursor:pointer;box-shadow:0 3px 12px #10201566}
+    .mp-toggle{position:absolute;top:61px;right:20px;pointer-events:auto;border:1px solid #d5e5bb88;background:#243f57e8;color:#f5f2df;border-radius:8px;padding:8px 12px;font:800 11px inherit;cursor:pointer;box-shadow:0 3px 12px #10201566}
+    .mp-panel{position:absolute;top:105px;right:20px;width:min(330px,calc(100vw - 28px));max-height:min(70vh,570px);overflow:auto;pointer-events:auto;display:none;background:#14251df2;border:1px solid #d5e5bb66;border-radius:12px;padding:13px;box-shadow:0 12px 38px #09140ecc;backdrop-filter:blur(12px);text-shadow:none}
+    .mp-panel.show{display:block}
+    .mp-title{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900;letter-spacing:.08em;margin-bottom:10px}
+    .mp-status{font-size:10px;color:#c5d6b3;font-weight:700;letter-spacing:0}
+    .mp-fields{display:grid;grid-template-columns:1fr 100px;gap:7px;margin-bottom:8px}
+    .mp-input{width:100%;min-width:0;padding:9px 10px;border-radius:7px;border:1px solid #ffffff3d;background:#0d1914;color:#fff;font:12px inherit;outline:none}
+    .mp-input:focus{border-color:#b4df7a}
+    .mp-actions{display:flex;gap:7px}
+    .mp-action{border:1px solid #ffffff3d;background:#ffffff12;color:#f5f2df;border-radius:7px;padding:8px 10px;font-size:11px;font-weight:800;cursor:pointer}
+    .mp-action.primary{background:#b4df7a;color:#1b2b1d;border-color:#b4df7a}
+    .mp-action:disabled{opacity:.5;cursor:not-allowed}
+    .mp-player-list{margin:9px 0;padding:8px 9px;border-radius:7px;background:#ffffff0b;font-size:10px;line-height:1.55;color:#d9e8d0}
+    .mp-chat-log{height:150px;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:8px;background:#09140f;border:1px solid #ffffff20;font-size:11px;color:#e8eedf}
+    .mp-chat-line b{color:#b4df7a}
+    .mp-chat-form{display:flex;gap:6px;margin-top:7px}
+    .mp-chat-form .mp-input{flex:1}
+    .mp-chat-send{width:38px;border:0;border-radius:7px;background:#b4df7a;color:#17281b;font-weight:900;cursor:pointer}
     .ai-pilot-toggle.active{background:#a9d879;color:#17281b;border-color:#e4f3c3}
     .ai-pilot-note{position:absolute;top:105px;right:20px;max-width:230px;padding:7px 10px;border-radius:7px;background:#14251dd9;color:#e5efdc;font-size:10px;line-height:1.4;display:none}
     .ai-pilot-note.show{display:block}
@@ -28,10 +46,10 @@
     .bottom{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px}
     .vitals{display:flex;gap:5px;align-items:center;font-size:17px;letter-spacing:1px}
     .vitals span{filter:drop-shadow(0 2px 1px #17251d)}
-    #hotbar{display:flex;gap:5px;padding:7px;background:#101b16c9;border:1px solid #ffffff58;border-radius:10px;box-shadow:0 5px 22px #12211655;backdrop-filter:blur(10px)}
-    .slot{position:relative;width:49px;height:49px;border:1px solid #d6dfbe8a;border-radius:6px;background:#25382dc9;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;font:700 10px inherit}
+    #hotbar{display:flex;gap:5px;padding:7px;max-width:calc(100vw - 18px);overflow-x:auto;background:#101b16c9;border:1px solid #ffffff58;border-radius:10px;box-shadow:0 5px 22px #12211655;backdrop-filter:blur(10px)}
+    .slot{position:relative;flex:0 0 43px;width:43px;height:49px;border:1px solid #d6dfbe8a;border-radius:6px;background:#25382dc9;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;font:700 10px inherit}
     .slot.selected{outline:3px solid #f5ebad;outline-offset:1px;background:#596c42}
-    .slot .swatch{width:23px;height:23px;border:2px solid #e8e4c4;box-shadow:2px 2px 0 #1118}
+    .slot .swatch{width:21px;height:21px;border:2px solid #e8e4c4;box-shadow:2px 2px 0 #1118}
     .slot small{position:absolute;top:3px;left:5px;font-size:9px;color:#d4dfcb}
     .slot em{position:absolute;bottom:2px;font-style:normal;font-size:8px;color:#e8e4c4}
     .hint{font-size:11px;color:#f5f1dc;background:#102019b8;padding:6px 10px;border-radius:6px}
@@ -67,7 +85,26 @@
     <div class="brand"><span class="brand-mark"></span><span>BLOCKLAND</span></div>
     <div class="stats"><span class="chip" id="coords">X 0 · Y 0 · Z 0</span><span class="chip" id="clock">JOUR 01 · 08:00</span><span class="chip">H : AIDE · M : GPT-6</span></div>
     <button id="ai-pilot-toggle" class="ai-pilot-toggle" type="button">GPT-6 : ARRÊT</button>
+    <button id="mp-toggle" class="mp-toggle" type="button">MULTIJOUEUR</button>
     <div id="ai-pilot-note" class="ai-pilot-note">Le pilote automatique a besoin du serveur local et d'une clé API dans .env</div>
+    <aside id="mp-panel" class="mp-panel">
+      <div class="mp-title"><span>BLOCKLAND ONLINE</span><span id="mp-status" class="mp-status">Hors ligne</span></div>
+      <div class="mp-fields">
+        <input id="mp-name" class="mp-input" maxlength="16" value="Explorateur" aria-label="Pseudo">
+        <input id="mp-room" class="mp-input" maxlength="16" value="VILLAGE" aria-label="Code du salon">
+      </div>
+      <div class="mp-actions">
+        <button id="mp-connect" class="mp-action primary" type="button">REJOINDRE</button>
+        <button id="mp-disconnect" class="mp-action" type="button" disabled>QUITTER</button>
+        <a href="/assets/skins/blockland-explorer.png" download="Blockland_Explorer.png" class="mp-action" style="text-decoration:none">SKIN</a>
+      </div>
+      <div id="mp-player-list" class="mp-player-list">Connecte-toi pour voir les autres joueurs</div>
+      <div id="mp-chat-log" class="mp-chat-log" aria-live="polite"></div>
+      <form id="mp-chat-form" class="mp-chat-form">
+        <input id="mp-chat-input" class="mp-input" maxlength="180" placeholder="Écris un message…" autocomplete="off" disabled>
+        <button id="mp-chat-send" class="mp-chat-send" type="submit" disabled>↗</button>
+      </form>
+    </aside>
     <div id="crosshair"></div>
     <div id="toast"></div>
     <div id="help">
@@ -109,9 +146,10 @@
       <p class="footer-note">Prototype indépendant · Sauvegarde locale automatique · Souris et clavier recommandés</p>
     </div>
   </div>
+  <script src="/socket.io/socket.io.js"></script>
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js";
-    import { generateVoxelWorld, VILLAGE_GROUND, VILLAGE_SPAWN } from "./terrain-generator.js";
+    import { generateVoxelWorld, WORLD_SEED, WORLD_VERSION, WORLD_RADIUS, VILLAGE_GROUND, VILLAGE_SPAWN } from "./terrain-generator.js";
 
     const canvas = document.getElementById("game");
     const overlay = document.getElementById("overlay");
