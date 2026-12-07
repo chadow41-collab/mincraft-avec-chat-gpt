@@ -58,18 +58,18 @@ La scène a aussi reçu un éclairage plus clair et une brume plus douce. Trois 
 
 ## Textures, skin et Blockbench
 
-Le pack pixel-art contient 16 tuiles de 16×16 pixels :
-- herbe (dessus et côté), terre, pierre ;
-- rondin (écorce et anneaux), feuilles, sable ;
-- brique, verre, eau, pavé, planches ;
+Le pack pixel-art contient 16 tuiles détaillées de 32×32 pixels :
+- herbe (dessus et côté), terre et pierre ;
+- écorce, rondin (anneaux) et feuillage ;
+- sable, brique, verre, eau, pavé et planches ;
 - neige, glace et cristal.
 
-Les textures sont regroupées dans assets/textures/blockland-atlas.png. Les 14 matériaux du jeu utilisent cet atlas avec filtrage nearest-neighbour (pixel net, sans flou).
+Les textures actives sont regroupées dans assets/textures/blockland-atlas-v2.svg. Les 14 matériaux du jeu utilisent cet atlas avec filtrage nearest-neighbour et rendu pixel net. L'ancienne image PNG reste dans le dépôt comme version de secours.
 
 Le skin joueur 64×64 est assets/skins/blockland-explorer.png (tenue vert émeraude, liseré doré, pantalon bleu ardoise et bottes sombres).
 
 Deux projets Blockbench natifs sont fournis :
-- assets/blockbench/Blockland_Blocks.bbmodel — atlas et blocs cubiques éditables.
+- assets/blockbench/Blockland_Blocks.bbmodel — atlas et blocs cubiques éditables, mis à jour avec les nouvelles textures.
 - assets/blockbench/Blockland_Explorer.bbmodel — modèle cubique éditable de l'explorateur.
 - assets/blockbench/Blockland_Sheep.bbmodel — modèle cubique éditable du mouton.
 - assets/blockbench/Blockland_Bed.bbmodel — modèle cubique éditable du lit du village.
