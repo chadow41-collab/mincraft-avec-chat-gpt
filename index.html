@@ -120,7 +120,7 @@
       1 à 9 — choisir un bloc (AZERTY ou pavé numérique)<br>
       M — faire apparaître GPT-6 et lancer son pilotage IA (serveur local requis)<br>
       P — sauvegarder · H — afficher cette légende<br>
-      M — compagnon GPT-6 · bouton MULTIJOUEUR — salon et chat
+      M — compagnon GPT-6 · bouton MULTIJOUEUR — salon et chat<br>
       Échap — libérer la souris / pause
     </div>
     <div class="bottom">
@@ -164,6 +164,18 @@
     const helpNode = document.getElementById("help");
     const aiPilotButton = document.getElementById("ai-pilot-toggle");
     const aiPilotNote = document.getElementById("ai-pilot-note");
+    const mpToggle = document.getElementById("mp-toggle");
+    const mpPanel = document.getElementById("mp-panel");
+    const mpStatus = document.getElementById("mp-status");
+    const mpNameInput = document.getElementById("mp-name");
+    const mpRoomInput = document.getElementById("mp-room");
+    const mpConnectButton = document.getElementById("mp-connect");
+    const mpDisconnectButton = document.getElementById("mp-disconnect");
+    const mpPlayerList = document.getElementById("mp-player-list");
+    const mpChatLog = document.getElementById("mp-chat-log");
+    const mpChatForm = document.getElementById("mp-chat-form");
+    const mpChatInput = document.getElementById("mp-chat-input");
+    const mpChatSend = document.getElementById("mp-chat-send");
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x8bcaf0);
@@ -1308,6 +1320,9 @@
       getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion}),
       toggleCompanion,
       getCompanionState:()=>companion?{position:companion.position.toArray(),mode:companion.mode}:null,
+      connectMultiplayer,
+      disconnectMultiplayer,
+      getMultiplayerState:()=>({connected:!!(multiplayerSocket&&multiplayerSocket.connected),room:multiplayerRoom,remotePlayers:remotePlayers.size}),
       setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));camera.rotation.set(pitch,yaw,0,"YXZ");},
       move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
       jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
