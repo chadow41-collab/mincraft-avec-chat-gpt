@@ -44,8 +44,14 @@
     #crosshair:before{width:2px;height:18px;left:8px;top:0}
     #crosshair:after{height:2px;width:18px;left:0;top:8px}
     .bottom{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px}
-    .vitals{display:flex;gap:5px;align-items:center;font-size:17px;letter-spacing:1px}
-    .vitals span{filter:drop-shadow(0 2px 1px #17251d)}
+    .vitals{display:flex;gap:10px;align-items:center;padding:7px 11px;background:#10251ee8;border:1px solid #e8f2d077;border-radius:12px;box-shadow:0 6px 22px #10201566;backdrop-filter:blur(10px)}
+    .health-hearts{display:flex;gap:3px;align-items:center}
+    .health-heart{font-size:20px;line-height:1;color:#f06b68;filter:drop-shadow(0 2px 1px #17251d);transition:color .15s,transform .15s}
+    .health-heart.empty{color:#68776f;opacity:.72}
+    .health-value{font-size:11px;font-weight:900;letter-spacing:.03em;color:#f8f6e8}
+    #damage-flash{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 36%,rgba(232,57,55,.36) 100%)}
+    #damage-flash.show{animation:damagePulse .48s ease-out}
+    @keyframes damagePulse{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
     #hotbar{display:flex;gap:5px;padding:7px;max-width:calc(100vw - 18px);overflow-x:auto;background:#101b16c9;border:1px solid #ffffff58;border-radius:10px;box-shadow:0 5px 22px #12211655;backdrop-filter:blur(10px)}
     .slot{position:relative;flex:0 0 43px;width:43px;height:49px;border:1px solid #d6dfbe8a;border-radius:6px;background:#25382dc9;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;font:700 10px inherit}
     .slot.selected{outline:3px solid #f5ebad;outline-offset:1px;background:#596c42}
@@ -55,6 +61,8 @@
     .hint{font-size:11px;color:#f5f1dc;background:#102019b8;padding:6px 10px;border-radius:6px}
     #toast{position:absolute;top:65px;left:50%;transform:translateX(-50%);font-size:12px;background:#14251de8;padding:9px 13px;border:1px solid #ffffff40;border-radius:8px;opacity:0;transition:opacity .2s}
     #toast.show{opacity:1}
+    .bed-prompt{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);padding:8px 12px;border:1px solid #f3edc788;border-radius:9px;background:#17372fe8;color:#f8f6e8;font-size:11px;font-weight:800;opacity:0;transition:opacity .18s;white-space:nowrap}
+    .bed-prompt.show{opacity:1}
     #help{position:absolute;top:62px;left:20px;width:min(280px,calc(100vw - 40px));padding:13px 15px;background:#14251de8;border:1px solid #ffffff40;border-radius:9px;font-size:12px;line-height:1.75;display:none}
     #help.show{display:block}
     #help strong{color:#d8efa9}
@@ -80,6 +88,7 @@
   </style>
 </head>
 <body>
+  <div id="damage-flash" aria-hidden="true"></div>
   <canvas id="game" aria-label="Monde 3D Blockland"></canvas>
   <div class="hud">
     <div class="brand"><span class="brand-mark"></span><span>BLOCKLAND</span></div>
@@ -98,7 +107,7 @@
       Clic gauche — casser un bloc<br>
       Clic droit — poser le bloc sélectionné<br>
       Molette — bloc suivant / précédent<br>
-      R — bloc suivant · F — changer de vue<br>
+      R — bloc suivant · F — changer de vue · E — dormir près du lit<br>
       1 à 9 — choisir un bloc (AZERTY ou pavé numérique)<br>
       M — faire apparaître GPT-6 et lancer son pilotage IA (serveur local requis)<br>
       P — sauvegarder · H — afficher cette légende<br>
@@ -106,13 +115,14 @@
       Échap — libérer la souris / pause
     </div>
     <div class="bottom">
-      <div class="vitals" aria-label="Énergie et vie"><span>♥ ♥ ♥ ♥ ♥</span><span>◆ ◆ ◆ ◆ ◆</span></div>
+      <div class="vitals" aria-label="Points de vie"><div id="health-hearts" class="health-hearts"></div><span id="health-value" class="health-value">10 / 10</span></div>
+      <div id="bed-prompt" class="bed-prompt">E · Dormir et récupérer</div>
       <div id="hotbar"></div>
       <div class="hint">F : changer de vue · MOLETTE / R : changer de bloc · M : GPT-6</div>
     </div>
   </div>
     <button id="mp-toggle" class="mp-toggle" type="button">MULTIJOUEUR</button>
-<aside id="mp-panel" class="mp-panel show">
+<aside id="mp-panel" class="mp-panel">
   <div class="mp-title"><span>BLOCKLAND ONLINE</span><span id="mp-status" class="mp-status">Hors ligne</span></div>
   <div class="mp-fields">
     <input id="mp-name" class="mp-input" maxlength="16" value="Explorateur" aria-label="Pseudo">
@@ -163,6 +173,10 @@
     const coordsNode = document.getElementById("coords");
     const clockNode = document.getElementById("clock");
     const helpNode = document.getElementById("help");
+    const healthHeartsNode = document.getElementById("health-hearts");
+    const healthValueNode = document.getElementById("health-value");
+    const damageFlashNode = document.getElementById("damage-flash");
+    const bedPromptNode = document.getElementById("bed-prompt");
     const aiPilotButton = document.getElementById("ai-pilot-toggle");
     const aiPilotNote = document.getElementById("ai-pilot-note");
     const mpToggle = document.getElementById("mp-toggle");
@@ -180,7 +194,7 @@
 
     const scene = new THREE.Scene();
     scene.background = null;
-    scene.fog = new THREE.Fog(0x9ac9d9, 31, 96);
+    scene.fog = new THREE.Fog(0xb4d8df, 43, 122);
 
     const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 150);
     camera.rotation.order = "YXZ";
@@ -189,13 +203,13 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.32;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    const hemisphere = new THREE.HemisphereLight(0xd8efff, 0x526044, 1.65);
+    const hemisphere = new THREE.HemisphereLight(0xe4f6ff, 0x687d58, 1.9);
     scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xfff0d7, 2.25);
+    const sun = new THREE.DirectionalLight(0xfff3dc, 2.5);
     sun.position.set(-25, 45, 20);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -397,6 +411,42 @@
 
     generateWorld();
     const player = { position:new THREE.Vector3(SPAWN_POSITION.x,VILLAGE_GROUND-0.5+0.035,SPAWN_POSITION.z), velocity:new THREE.Vector3(), radius:0.31, height:1.78, onGround:false };
+    let playerHealth=10;
+    let lastDamageAt=0;
+    function updateHealthHUD() {
+      if(!healthHeartsNode || !healthValueNode) return;
+      healthHeartsNode.innerHTML="";
+      for(let i=0;i<10;i++) {
+        const heart=document.createElement("span");
+        heart.className="health-heart"+(i<playerHealth?"":" empty");
+        heart.textContent="♥";
+        healthHeartsNode.appendChild(heart);
+      }
+      healthValueNode.textContent=playerHealth+" / 10";
+      healthValueNode.setAttribute("aria-label",playerHealth+" points de vie sur 10");
+    }
+    function damagePlayer(amount=1,reason="Dégâts") {
+      const now=performance.now();
+      if(now-lastDamageAt<650) return false;
+      const damage=Math.max(1,Math.min(10,Math.floor(Number(amount)||1)));
+      lastDamageAt=now;
+      playerHealth=Math.max(0,playerHealth-damage);
+      updateHealthHUD();
+      damageFlashNode.classList.remove("show");
+      void damageFlashNode.offsetWidth;
+      damageFlashNode.classList.add("show");
+      if(playerHealth<=0) {
+        playerHealth=10;
+        updateHealthHUD();
+        resetPlayerToVillage();
+        showToast("KO · retour au village · vie restaurée");
+      } else {
+        showToast(reason+" · -"+damage+" ♥");
+      }
+      saveGame(true);
+      return true;
+    }
+    updateHealthHUD();
     let yaw=0, pitch=0, locked=false, started=false, helpVisible=false, thirdPersonView=false, localAvatar=null, avatarWalkTime=0;
     camera.rotation.set(pitch,yaw,0,"YXZ");
     camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
@@ -673,6 +723,135 @@
       });
     }
     spawnVillageCreatures();
+
+    // Lit de repos installé dans la maison du village, fabriqué en volumes voxel.
+    function createVillageBed() {
+      const root=new THREE.Group();
+      const oak=mobMat(0x95613d,0.86);
+      const oakLight=mobMat(0xb77b4a,0.82);
+      const oakDark=mobMat(0x63402d,0.9);
+      const mattress=mobMat(0xe7e6d9,0.96);
+      const duvet=mobMat(0x3c9b8a,0.92);
+      const duvetLight=mobMat(0x72c6aa,0.92);
+      const pillow=mobMat(0xf7f3e5,0.95);
+      mobPart(root,1.28,0.18,1.95,oak,0,0.34,0);
+      mobPart(root,1.16,0.18,1.78,mattress,0,0.48,-0.02);
+      mobPart(root,1.12,0.14,1.02,duvet,0,0.62,-0.35);
+      mobPart(root,1.12,0.035,0.18,duvetLight,0,0.70,-0.79);
+      mobPart(root,0.72,0.13,0.34,pillow,0,0.64,0.62);
+      mobPart(root,1.30,0.82,0.16,oak,0,0.76,0.94);
+      mobPart(root,1.18,0.08,0.06,oakLight,0,1.11,0.84);
+      for(const x of [-0.52,0.52]) for(const z of [-0.82,0.82]) {
+        mobPart(root,0.18,0.38,0.18,oakDark,x,0.18,z);
+        mobPart(root,0.20,0.08,0.20,oakLight,x,0.32,z);
+      }
+      root.position.set(7,mobFloorY,7.65);
+      root.rotation.y=Math.PI;
+      root.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
+      scene.add(root);
+      return root;
+    }
+    const villageBed=createVillageBed();
+    function useBed() {
+      const distance=Math.hypot(player.position.x-villageBed.position.x,player.position.z-villageBed.position.z);
+      if(distance>2.65 || Math.abs(player.position.y-villageBed.position.y)>1.8) {
+        showToast("Approche-toi du lit dans la maison du village");
+        return false;
+      }
+      playerHealth=10;
+      player.velocity.set(0,0,0);
+      worldTime=0.28;
+      updateHealthHUD();
+      saveGame(true);
+      showToast("Repos au lit · vie restaurée · nouveau matin");
+      return true;
+    }
+
+    // Moutons passifs aux déplacements déterministes, près du pré du village.
+    const sheepEntities=[];
+    function createSheep() {
+      const root=new THREE.Group();
+      const wool=mobMat(0xf0f0e7,0.98);
+      const woolLight=mobMat(0xfaf8ee,0.98);
+      const woolShade=mobMat(0xd8ddd4,0.98);
+      const face=mobMat(0x777d7b,0.94);
+      const muzzle=mobMat(0xb1aaa0,0.95);
+      const innerEar=mobMat(0x9e8d86,0.96);
+      const eyeWhite=mobMat(0xfaf6e8,0.55);
+      const eye=mobMat(0x202728,0.42);
+      const hoof=mobMat(0x454947,0.9);
+      mobPart(root,1.16,0.88,0.84,wool,0,0.91,0.03);
+      for(const [x,y,z,size] of [
+        [-0.42,1.20,-0.14,0.36],[0,1.33,-0.10,0.38],[0.42,1.20,-0.14,0.36],
+        [-0.44,0.84,-0.42,0.34],[0,1.05,-0.47,0.36],[0.44,0.84,-0.42,0.34],
+        [-0.44,0.86,0.39,0.34],[0.02,1.20,0.44,0.35],[0.44,0.86,0.39,0.34]
+      ]) mobPart(root,size,size,size,(x===0&&y>1.25)?woolLight:woolShade,x,y,z);
+      const head=new THREE.Group();
+      head.position.set(0,1.24,-0.44);
+      root.add(head);
+      mobPart(head,0.54,0.58,0.56,face,0,0.04,-0.16);
+      mobPart(head,0.38,0.22,0.23,muzzle,0,-0.13,-0.45);
+      mobPart(head,0.12,0.12,0.11,hoof,0,-0.15,-0.57);
+      for(const side of [-1,1]) {
+        mobPart(head,0.12,0.20,0.28,face,side*0.33,0.11,-0.08);
+        mobPart(head,0.07,0.11,0.08,innerEar,side*0.34,0.12,-0.25);
+        mobPart(head,0.10,0.10,0.04,eyeWhite,side*0.14,0.15,-0.451);
+        mobPart(head,0.055,0.075,0.025,eye,side*0.14,0.15,-0.477);
+      }
+      const legs=[];
+      for(const sideX of [-1,1]) for(const sideZ of [-1,1]) {
+        const leg=new THREE.Group();
+        leg.position.set(sideX*0.39,0.56,sideZ*0.27);
+        root.add(leg);
+        mobPart(leg,0.20,0.52,0.21,face,0,-0.22,0);
+        mobPart(leg,0.23,0.11,0.24,hoof,0,-0.48,-0.015);
+        legs.push(leg);
+      }
+      root.userData.legPivots=legs;
+      root.userData.headPivot=head;
+      scene.add(root);
+      return root;
+    }
+    function topOfTerrainAt(x,z) {
+      const bx=Math.round(x), bz=Math.round(z);
+      for(let y=32;y>=-4;y--) {
+        const type=worldBlocks.get(keyOf(bx,y,bz));
+        if(type && solidTypes.has(type)) return y+0.535;
+      }
+      return mobFloorY;
+    }
+    const sheepRoute=[
+      {x:11.5,z:-8.5},{x:14.5,z:-8.0},{x:14.4,z:-3.2},{x:11.2,z:-3.0}
+    ];
+    for(let i=0;i<3;i++) {
+      const group=createSheep();
+      const start=sheepRoute[i%sheepRoute.length];
+      group.position.set(start.x,topOfTerrainAt(start.x,start.z),start.z);
+      sheepEntities.push({group,time:i*1.9,routeIndex:(i+1)%sheepRoute.length,speed:0.22+i*0.035});
+    }
+    function updateSheep(dt) {
+      for(const sheep of sheepEntities) {
+        sheep.time+=dt;
+        const group=sheep.group;
+        const target=sheepRoute[sheep.routeIndex];
+        const dx=target.x-group.position.x, dz=target.z-group.position.z;
+        const distance=Math.hypot(dx,dz);
+        const walking=distance>0.12;
+        if(walking) {
+          const step=Math.min(distance,sheep.speed*dt);
+          group.position.x+=dx/distance*step;
+          group.position.z+=dz/distance*step;
+          group.rotation.y=Math.atan2(-dx,-dz);
+          if(step>=distance-0.001) sheep.routeIndex=(sheep.routeIndex+1)%sheepRoute.length;
+        } else {
+          sheep.routeIndex=(sheep.routeIndex+1)%sheepRoute.length;
+        }
+        group.position.y=topOfTerrainAt(group.position.x,group.position.z)+(walking?Math.abs(Math.sin(sheep.time*7))*0.025:Math.sin(sheep.time*1.5)*0.012);
+        const swing=walking?Math.sin(sheep.time*7)*0.22:Math.sin(sheep.time*1.4)*0.025;
+        group.userData.legPivots.forEach((leg,index)=>leg.rotation.x=swing*(index%2===0?1:-1));
+        group.userData.headPivot.rotation.x=walking?Math.sin(sheep.time*7)*0.035:Math.sin(sheep.time*1.2)*0.04;
+      }
+    }
 
     function updateVillageCreatures(dt) {
       for(const creature of villageCreatures) {
@@ -1400,7 +1579,7 @@
 
     function saveGame(silent) {
       try {
-        const data={worldSeed,blocks:Array.from(worldBlocks.entries()),position:player.position.toArray(),yaw,pitch,worldTime};
+        const data={worldSeed,blocks:Array.from(worldBlocks.entries()),position:player.position.toArray(),yaw,pitch,worldTime,health:playerHealth};
         localStorage.setItem(SAVE_KEY,JSON.stringify(data));
         if(!silent) showToast("Monde sauvegardé sur cet appareil");
       } catch(error) {
@@ -1418,6 +1597,8 @@
         for(const entry of data.blocks) if(Array.isArray(entry) && typeof entry[0]==="string" && blockTypes.includes(entry[1])) worldBlocks.set(entry[0],entry[1]);
         if(Array.isArray(data.position) && data.position.length===3) player.position.fromArray(data.position);
         yaw=Number(data.yaw)||0; pitch=Number(data.pitch)||0; worldTime=Number(data.worldTime)||0.28;
+        if(Number.isFinite(data.health)) playerHealth=Math.max(1,Math.min(10,Math.floor(data.health)));
+        updateHealthHUD();
         updateCamera();
         rebuildMeshes();
         return true;
@@ -1438,6 +1619,8 @@
       generateWorld();
       resetPlayerToVillage();
       worldTime=0.28;
+      playerHealth=10;
+      updateHealthHUD();
       panelCopy.textContent="Le monde fixe BLOCKLAND a été réinitialisé. Le village est toujours au même endroit.";
       showToast("Nouveau monde créé");
     });
@@ -1476,6 +1659,7 @@
         selectSlot(azertyNumberKeys[event.key]);
       }
       if(event.code==="KeyR") { event.preventDefault(); cycleSlot(1); }
+      if(event.code==="KeyE" && !event.repeat && started) { event.preventDefault(); useBed(); }
       if(event.code==="KeyF" && !event.repeat && started) { event.preventDefault(); toggleCameraView(); }
       if(event.code==="KeyM" && !event.repeat) { event.preventDefault(); toggleCompanion(); }
       if(event.code==="KeyH") {
@@ -1540,6 +1724,7 @@
 
     function updatePlayer(dt) {
       if(!locked) return;
+      const wasGrounded=player.onGround;
       // Les directions sont calculées depuis la vraie direction de la caméra :
       // avancer va toujours vers ce que le joueur regarde, reculer dans le sens opposé.
       const forward=camera.getWorldDirection(new THREE.Vector3());
@@ -1567,6 +1752,11 @@
       next.set(player.position.x,oldY+player.velocity.y*dt,player.position.z);
       const collision=collisionAt(next);
       if(collision && player.velocity.y<=0) {
+        const landingSpeed=Math.max(0,-player.velocity.y);
+        if(!wasGrounded && landingSpeed>11) {
+          const fallDamage=Math.min(5,Math.max(1,Math.floor((landingSpeed-9)/3)));
+          damagePlayer(fallDamage,"Impact de chute");
+        }
         player.position.y=groundBelow({x:player.position.x,y:oldY+player.velocity.y*dt,z:player.position.z});
         player.velocity.y=0; player.onGround=true;
       } else if(collision && player.velocity.y>0) {
@@ -1577,8 +1767,8 @@
         player.onGround=false;
       }
       if(player.position.y < -10) {
-        resetPlayerToVillage();
-        showToast("Retour au village de départ");
+        damagePlayer(10,"Chute dans le vide");
+        if(player.position.y < -10) resetPlayerToVillage();
       }
     }
 
@@ -1631,11 +1821,14 @@
       }
       updateLocalAvatar(dt);
       updateVillageCreatures(dt);
+      updateSheep(dt);
       updateCamera();
       if(started && locked) updateTarget();
       updateMultiplayer(dt);
       updateDayNight(dt);
       if(toastTimer>0) { toastTimer-=dt; if(toastTimer<=0) toastNode.classList.remove("show"); }
+      const bedDistance=Math.hypot(player.position.x-villageBed.position.x,player.position.z-villageBed.position.z);
+      bedPromptNode.classList.toggle("show",started && bedDistance<3 && Math.abs(player.position.y-villageBed.position.y)<2);
       if(Math.floor(elapsed)%2===0) {
         coordsNode.textContent="X "+Math.floor(player.position.x)+" · Y "+Math.floor(player.position.y)+" · Z "+Math.floor(player.position.z);
       }
@@ -1660,7 +1853,9 @@
 
     // API de test pour les agents et outils de navigateur : état, déplacement et actions voxel.
     window.blocklandAPI = {
-      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion,thirdPersonView,villageVillagers:villageCreatures.filter(c=>c.kind==="villager").length,villageGolem:villageCreatures.some(c=>c.kind==="golem")}),
+      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion,thirdPersonView,health:playerHealth,sheep:sheepEntities.length,bed:!!villageBed,villageVillagers:villageCreatures.filter(c=>c.kind==="villager").length,villageGolem:villageCreatures.some(c=>c.kind==="golem")}),
+      damage:damagePlayer,
+      useBed,
       toggleCompanion,
       toggleCameraView,
       getCompanionState:()=>companion?{position:companion.position.toArray(),mode:companion.mode}:null,
