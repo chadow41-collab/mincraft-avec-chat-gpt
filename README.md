@@ -4,11 +4,11 @@ BLOCKLAND est un jeu navigateur 3D de construction en blocs. La branche principa
 
 ## Jouer en ligne
 
-Le nouveau serveur multijoueur sera publié sous son propre domaine Render après son premier déploiement. Le client et le serveur doivent être servis par le même domaine pour Socket.IO.
+Le serveur multijoueur est publié ici : **https://blockland-multiplayer.onrender.com**. Le jeu, le client Socket.IO et le serveur WebSocket sont servis sur le même domaine.
 
 ## Démarrer une partie multijoueur
 
-1. Ouvre BLOCKLAND et clique sur **MULTIJOUEUR** en haut à droite.
+1. Ouvre [BLOCKLAND Online](https://blockland-multiplayer.onrender.com) et clique sur **MULTIJOUEUR** en haut à droite.
 2. Choisis ton pseudo et le code du salon (par défaut **VILLAGE**).
 3. Clique sur **REJOINDRE**.
 4. Un ami ouvre la même adresse, saisit le même code de salon et rejoint.
