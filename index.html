@@ -250,7 +250,7 @@
     }
     const starGeometry = new THREE.BufferGeometry();
     starGeometry.setAttribute("position",new THREE.Float32BufferAttribute(starPositions,3));
-    const starMaterial = new THREE.PointsMaterial({color:0xffffff,size:0.75,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false,depthTest:false});
+    const starMaterial = new THREE.PointsMaterial({color:0xffffff,size:0.75,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false});
     const stars = new THREE.Points(starGeometry,starMaterial);
     stars.frustumCulled = false;
     stars.renderOrder = -90;
