@@ -453,6 +453,285 @@
       return root;
     }
 
+    // Multiplayer client — Socket.IO syncs players, chat and shared block edits.
+    let multiplayerSocket=null;
+    let multiplayerRoom="VILLAGE";
+    let multiplayerSelfId=null;
+    let multiplayerSendTimer=0;
+    const remotePlayers=new Map();
+    const skinTexture=new THREE.TextureLoader().load("/assets/skins/blockland-explorer.png");
+    skinTexture.magFilter=THREE.NearestFilter;
+    skinTexture.minFilter=THREE.NearestFilter;
+    skinTexture.colorSpace=THREE.SRGBColorSpace;
+    const skinMaterialCache=new Map();
+
+    function updateMultiplayerStatus(text,online=false) {
+      mpStatus.textContent=text;
+      mpStatus.style.color=online?"#b4df7a":"#d4c9a9";
+      mpConnectButton.disabled=online;
+      mpDisconnectButton.disabled=!online;
+      mpChatInput.disabled=!online;
+      mpChatSend.disabled=!online;
+      mpToggle.classList.toggle("active",online);
+      mpConnectButton.textContent=online?"CONNECTÉ":"REJOINDRE";
+    }
+
+    function addChatLine(name,message,isSystem=false) {
+      const row=document.createElement("div");
+      row.className="mp-chat-line";
+      if(isSystem) row.textContent=message;
+      else {
+        const who=document.createElement("b");
+        who.textContent=name+": ";
+        row.appendChild(who);
+        row.appendChild(document.createTextNode(message));
+      }
+      mpChatLog.appendChild(row);
+      while(mpChatLog.children.length>60) mpChatLog.removeChild(mpChatLog.firstChild);
+      mpChatLog.scrollTop=mpChatLog.scrollHeight;
+    }
+
+    function updatePlayerList() {
+      if(!multiplayerSocket||!multiplayerSocket.connected) {
+        mpPlayerList.textContent="Connecte-toi pour voir les autres joueurs";
+        return;
+      }
+      const names=[mpNameInput.value.trim()||"Explorateur"];
+      for(const playerModel of remotePlayers.values()) names.push(playerModel.name);
+      mpPlayerList.textContent=names.length+" joueur"+(names.length>1?"s":"")+" dans "+multiplayerRoom+" : "+names.join(", ");
+    }
+
+    function skinMaterial(region) {
+      const key=region.join(",");
+      if(skinMaterialCache.has(key)) return skinMaterialCache.get(key);
+      const canvas=document.createElement("canvas");
+      canvas.width=16;canvas.height=16;
+      const ctx=canvas.getContext("2d");
+      if(skinTexture.image&&skinTexture.image.complete&&skinTexture.image.naturalWidth) {
+        ctx.imageSmoothingEnabled=false;
+        ctx.drawImage(skinTexture.image,region[0],region[1],region[2],region[3],0,0,16,16);
+      } else {
+        ctx.fillStyle="#3d8170";ctx.fillRect(0,0,16,16);
+      }
+      const map=new THREE.CanvasTexture(canvas);
+      map.magFilter=THREE.NearestFilter;
+      map.minFilter=THREE.NearestFilter;
+      map.colorSpace=THREE.SRGBColorSpace;
+      const material=new THREE.MeshLambertMaterial({map});
+      skinMaterialCache.set(key,material);
+      return material;
+    }
+
+    function skinFaceMaterials(uv) {
+      return [
+        skinMaterial(uv.right),skinMaterial(uv.left),skinMaterial(uv.top),
+        skinMaterial(uv.bottom),skinMaterial(uv.front),skinMaterial(uv.back)
+      ];
+    }
+
+    const playerSkinUV={
+      head:{top:[8,0,8,8],bottom:[16,0,8,8],right:[0,8,8,8],front:[8,8,8,8],left:[16,8,8,8],back:[24,8,8,8]},
+      body:{top:[20,16,8,4],bottom:[28,16,8,4],right:[16,20,4,12],front:[20,20,8,12],left:[28,20,4,12],back:[32,20,8,12]},
+      rightArm:{top:[44,16,4,4],bottom:[48,16,4,4],right:[40,20,4,12],front:[44,20,4,12],left:[48,20,4,12],back:[52,20,4,12]},
+      leftArm:{top:[36,48,4,4],bottom:[40,48,4,4],right:[32,52,4,12],front:[36,52,4,12],left:[40,52,4,12],back:[44,52,4,12]},
+      rightLeg:{top:[4,16,4,4],bottom:[8,16,4,4],right:[0,20,4,12],front:[4,20,4,12],left:[8,20,4,12],back:[12,20,4,12]},
+      leftLeg:{top:[4,48,4,4],bottom:[8,48,4,4],right:[0,52,4,12],front:[4,52,4,12],left:[8,52,4,12],back:[12,52,4,12]}
+    };
+
+    function createRemoteAvatar(name) {
+      const root=new THREE.Group();
+      function cube(w,h,d,uv,x,y,z,parent=root) {
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),skinFaceMaterials(uv));
+        mesh.position.set(x,y,z);
+        parent.add(mesh);
+        return mesh;
+      }
+      cube(0.52,0.52,0.52,playerSkinUV.head,0,1.86,0);
+      cube(0.52,0.76,0.30,playerSkinUV.body,0,1.16,0);
+      const arms=[],legs=[];
+      for(const side of [-1,1]) {
+        const arm=new THREE.Group();
+        arm.position.set(side*0.36,1.48,0);
+        root.add(arm);
+        cube(0.24,0.74,0.28,side===1?playerSkinUV.rightArm:playerSkinUV.leftArm,0,-0.36,0,arm);
+        arms.push(arm);
+
+        const leg=new THREE.Group();
+        leg.position.set(side*0.14,0.80,0);
+        root.add(leg);
+        cube(0.25,0.78,0.29,side===1?playerSkinUV.rightLeg:playerSkinUV.leftLeg,0,-0.39,0,leg);
+        legs.push(leg);
+      }
+      root.add(createNameTag(name));
+      root.userData.armPivots=arms;
+      root.userData.legPivots=legs;
+      scene.add(root);
+      return root;
+    }
+
+    function addRemotePlayer(profile) {
+      if(!profile||!profile.id||profile.id===multiplayerSelfId) return;
+      const existing=remotePlayers.get(profile.id);
+      if(existing) {
+        existing.name=profile.name||existing.name;
+        if(profile.position) existing.targetPosition.set(profile.position.x,profile.position.y,profile.position.z);
+        existing.targetYaw=Number(profile.yaw)||0;
+        return;
+      }
+      const position=profile.position||{x:0,y:VILLAGE_GROUND-0.5+0.035,z:8};
+      const root=createRemoteAvatar(profile.name||"Joueur");
+      root.position.set(position.x,position.y,position.z);
+      remotePlayers.set(profile.id,{
+        id:profile.id,name:profile.name||"Joueur",group:root,
+        targetPosition:new THREE.Vector3(position.x,position.y,position.z),
+        targetYaw:Number(profile.yaw)||0
+      });
+      updatePlayerList();
+    }
+
+    function removeRemotePlayer(id) {
+      const playerModel=remotePlayers.get(id);
+      if(!playerModel) return;
+      scene.remove(playerModel.group);
+      playerModel.group.traverse(obj=>{
+        if(obj.isMesh) {
+          obj.geometry.dispose();
+          if(Array.isArray(obj.material)) obj.material.forEach(m=>m.dispose());
+          else if(obj.material) {
+            if(obj.material.map) obj.material.map.dispose();
+            obj.material.dispose();
+          }
+        }
+      });
+      remotePlayers.delete(id);
+      updatePlayerList();
+    }
+
+    function applySharedBlockChange(change) {
+      if(!change||!Number.isInteger(change.x)||!Number.isInteger(change.y)||!Number.isInteger(change.z)) return;
+      if(change.type===null) removeBlock(change.x,change.y,change.z);
+      else if(blockTypes.includes(change.type)) setBlock(change.x,change.y,change.z,change.type);
+      rebuildMeshes();
+    }
+
+    function connectMultiplayer() {
+      if(multiplayerSocket&&multiplayerSocket.connected) return;
+      if(typeof window.io!=="function") {
+        updateMultiplayerStatus("Serveur indisponible");
+        addChatLine("SYSTEM","Ouvre la nouvelle adresse Blockland Online.",true);
+        return;
+      }
+      const name=(mpNameInput.value.trim()||"Explorateur").slice(0,16);
+      multiplayerRoom=(mpRoomInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,"").slice(0,16)||"VILLAGE");
+      mpRoomInput.value=multiplayerRoom;
+      mpChatLog.innerHTML="";
+      updateMultiplayerStatus("Connexion…");
+      addChatLine("SYSTEM","Connexion au salon "+multiplayerRoom+"…",true);
+
+      if(multiplayerSocket) multiplayerSocket.disconnect();
+      multiplayerSocket=window.io({
+        auth:{name,room:multiplayerRoom},
+        reconnection:true,
+        reconnectionAttempts:Infinity,
+        reconnectionDelay:1000,
+        reconnectionDelayMax:8000,
+        timeout:12000
+      });
+
+      multiplayerSocket.on("connect",()=>{
+        updateMultiplayerStatus("En ligne · "+multiplayerRoom,true);
+        addChatLine("SYSTEM","Connecté au salon "+multiplayerRoom+".",true);
+      });
+      multiplayerSocket.on("world:welcome",data=>{
+        multiplayerSelfId=data.selfId;
+        multiplayerRoom=data.room||multiplayerRoom;
+        for(const id of [...remotePlayers.keys()]) removeRemotePlayer(id);
+        for(const other of data.players||[]) addRemotePlayer(other);
+        for(const [key,type] of data.blockChanges||[]) {
+          const coords=String(key).split(",").map(Number);
+          if(coords.length!==3||coords.some(n=>!Number.isInteger(n))) continue;
+          if(type===null) removeBlock(coords[0],coords[1],coords[2]);
+          else if(blockTypes.includes(type)) setBlock(coords[0],coords[1],coords[2],type);
+        }
+        if((data.blockChanges||[]).length) rebuildMeshes();
+        updatePlayerList();
+      });
+      multiplayerSocket.on("player:joined",profile=>{
+        addRemotePlayer(profile);
+        addChatLine("SYSTEM",(profile.name||"Un joueur")+" rejoint la partie.",true);
+      });
+      multiplayerSocket.on("player:moved",data=>{
+        const other=remotePlayers.get(data.id);
+        if(!other) return;
+        other.targetPosition.set(data.x,data.y,data.z);
+        other.targetYaw=data.yaw;
+      });
+      multiplayerSocket.on("player:left",data=>{
+        const other=remotePlayers.get(data.id);
+        if(other) addChatLine("SYSTEM",other.name+" a quitté la partie.",true);
+        removeRemotePlayer(data.id);
+      });
+      multiplayerSocket.on("chat:message",message=>addChatLine(message.name||"Joueur",message.text||""));
+      multiplayerSocket.on("block:changed",applySharedBlockChange);
+      multiplayerSocket.on("room:error",data=>{
+        const message=data&&data.message?data.message:"Erreur du salon.";
+        updateMultiplayerStatus("Erreur");
+        addChatLine("SYSTEM",message,true);
+        showToast(message);
+      });
+      multiplayerSocket.on("disconnect",reason=>{
+        updateMultiplayerStatus("Reconnexion…");
+        addChatLine("SYSTEM","Connexion interrompue ("+reason+"). Reconnexion…",true);
+      });
+      multiplayerSocket.on("connect_error",error=>{
+        updateMultiplayerStatus("Connexion impossible");
+        addChatLine("SYSTEM",error.message||"Impossible de joindre le serveur.",true);
+      });
+    }
+
+    function disconnectMultiplayer() {
+      if(multiplayerSocket) {
+        multiplayerSocket.disconnect();
+        multiplayerSocket=null;
+      }
+      multiplayerSelfId=null;
+      for(const id of [...remotePlayers.keys()]) removeRemotePlayer(id);
+      updateMultiplayerStatus("Hors ligne");
+      addChatLine("SYSTEM","Déconnecté du multijoueur.",true);
+    }
+
+    function sendMultiplayerChat(event) {
+      event.preventDefault();
+      const text=mpChatInput.value.trim();
+      if(!text||!multiplayerSocket||!multiplayerSocket.connected) return;
+      multiplayerSocket.emit("chat:send",{text});
+      mpChatInput.value="";
+    }
+
+    mpToggle.addEventListener("click",()=>mpPanel.classList.toggle("show"));
+    mpConnectButton.addEventListener("click",connectMultiplayer);
+    mpDisconnectButton.addEventListener("click",disconnectMultiplayer);
+    mpChatForm.addEventListener("submit",sendMultiplayerChat);
+
+    function updateMultiplayer(dt) {
+      multiplayerSendTimer+=dt;
+      if(multiplayerSocket&&multiplayerSocket.connected&&started&&locked&&multiplayerSendTimer>=0.1) {
+        multiplayerSendTimer=0;
+        multiplayerSocket.emit("player:move",{x:player.position.x,y:player.position.y,z:player.position.z,yaw});
+      }
+      for(const other of remotePlayers.values()) {
+        const dx=other.targetPosition.x-other.group.position.x;
+        const dz=other.targetPosition.z-other.group.position.z;
+        const distance=Math.hypot(dx,dz);
+        other.group.position.lerp(other.targetPosition,Math.min(1,dt*12));
+        const angleDelta=((other.targetYaw-other.group.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+        other.group.rotation.y+=angleDelta*Math.min(1,dt*10);
+        const swing=distance>0.015?Math.sin(performance.now()*0.012+other.id.length)*0.38:0;
+        other.group.userData.legPivots.forEach((pivot,index)=>pivot.rotation.x=swing*(index===0?1:-1));
+        other.group.userData.armPivots.forEach((pivot,index)=>pivot.rotation.x=-swing*(index===0?1:-1));
+      }
+    }
+
     let aiPilotRunning=false;
     let aiPilotBusy=false;
     let aiPilotTimer=null;
@@ -887,6 +1166,7 @@
       if(target.cell[1] < -2) return;
       removeBlock(target.cell[0],target.cell[1],target.cell[2]);
       rebuildMeshes();
+      if(multiplayerSocket&&multiplayerSocket.connected) multiplayerSocket.emit("block:break",{x:target.cell[0],y:target.cell[1],z:target.cell[2]});
       showToast("Bloc cassé");
     }
     function placeTarget() {
@@ -905,6 +1185,7 @@
       }
       setBlock(x,y,z,blockTypes[selected.index]);
       rebuildMeshes();
+      if(multiplayerSocket&&multiplayerSocket.connected) multiplayerSocket.emit("block:place",{x,y,z,type:blockTypes[selected.index]});
       showToast(blockNames[selected.index]+" placé");
     }
     document.addEventListener("mousedown",event=>{
@@ -998,6 +1279,7 @@
         updateCompanion(dt);
         updateTarget();
       }
+      updateMultiplayer(dt);
       updateDayNight(dt);
       if(toastTimer>0) { toastTimer-=dt; if(toastTimer<=0) toastNode.classList.remove("show"); }
       if(Math.floor(elapsed)%2===0) {
@@ -1031,6 +1313,9 @@
       move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
       jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
       select:(index)=>selectSlot(Math.max(0,Math.min(blockNames.length-1,Number(index)||0))),
+      connectMultiplayer,
+      disconnectMultiplayer,
+      getMultiplayerState:()=>({connected:!!(multiplayerSocket&&multiplayerSocket.connected),room:multiplayerRoom,remotePlayers:remotePlayers.size}),
       breakAt:(x,y,z)=>{if(hasBlock(x,y,z)){removeBlock(x,y,z);rebuildMeshes();return true;}return false;},
       placeAt:(x,y,z,type)=>{if(hasBlock(x,y,z)||!blockTypes.includes(type))return false;setBlock(x,y,z,type);rebuildMeshes();return true;},
       save:()=>saveGame(false)
