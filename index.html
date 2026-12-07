@@ -179,8 +179,8 @@
     const mpChatSend = document.getElementById("mp-chat-send");
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8bcaf0);
-    scene.fog = new THREE.Fog(0x8bcaf0, 27, 78);
+    scene.background = null;
+    scene.fog = new THREE.Fog(0x9ac9d9, 31, 96);
 
     const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 150);
     camera.rotation.order = "YXZ";
@@ -189,13 +189,81 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.18;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    const hemisphere = new THREE.HemisphereLight(0xc9e9ff, 0x5b7042, 1.8);
+    const hemisphere = new THREE.HemisphereLight(0xd8efff, 0x526044, 1.65);
     scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xfff0cf, 2.0);
+    const sun = new THREE.DirectionalLight(0xfff0d7, 2.25);
     sun.position.set(-25, 45, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -34;
+    sun.shadow.camera.right = 34;
+    sun.shadow.camera.top = 34;
+    sun.shadow.camera.bottom = -34;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 145;
+    sun.shadow.bias = -0.00018;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.radius = 3;
     scene.add(sun);
+    scene.add(sun.target);
+
+    // Ciel peint en dégradé et petites étoiles fixes (pas de génération aléatoire).
+    const skyCanvas = document.createElement("canvas");
+    skyCanvas.width = 512;
+    skyCanvas.height = 256;
+    const skyContext = skyCanvas.getContext("2d");
+    const skyGradient = skyContext.createLinearGradient(0, 0, 0, 256);
+    skyGradient.addColorStop(0, "#3d739b");
+    skyGradient.addColorStop(0.58, "#83b8cf");
+    skyGradient.addColorStop(1, "#d4e4d7");
+    skyContext.fillStyle = skyGradient;
+    skyContext.fillRect(0, 0, 512, 256);
+    skyContext.filter = "blur(18px)";
+    skyContext.fillStyle = "rgba(255,255,255,0.28)";
+    for (const [x,y,w,h] of [[85,78,112,25],[222,48,145,22],[390,95,118,27],[300,139,92,16]]) {
+      skyContext.beginPath();
+      skyContext.ellipse(x,y,w,h,0,0,Math.PI*2);
+      skyContext.fill();
+    }
+    skyContext.filter = "none";
+    const skyTexture = new THREE.CanvasTexture(skyCanvas);
+    skyTexture.colorSpace = THREE.SRGBColorSpace;
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(138, 32, 18),
+      new THREE.MeshBasicMaterial({map:skyTexture,side:THREE.BackSide,depthWrite:false,depthTest:false})
+    );
+    skyDome.frustumCulled = false;
+    skyDome.renderOrder = -100;
+    scene.add(skyDome);
+
+    const starPositions = [];
+    for (let i=0;i<110;i++) {
+      const angle = i * 2.399963229728653;
+      const elevation = 0.18 + ((i * 37) % 79) / 100;
+      const radius = 132;
+      const horizontal = Math.sqrt(1-elevation*elevation);
+      starPositions.push(Math.cos(angle)*horizontal*radius,elevation*radius,Math.sin(angle)*horizontal*radius);
+    }
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute("position",new THREE.Float32BufferAttribute(starPositions,3));
+    const starMaterial = new THREE.PointsMaterial({color:0xffffff,size:0.75,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false,depthTest:false});
+    const stars = new THREE.Points(starGeometry,starMaterial);
+    stars.frustumCulled = false;
+    stars.renderOrder = -90;
+    scene.add(stars);
+
+    const villageLanternLights = [];
+    for (const [x,z] of [[-5,-5],[5,-5],[-5,5],[5,5]]) {
+      const light = new THREE.PointLight(0xffc978,0,10,2);
+      light.position.set(x,8.3,z);
+      light.castShadow = false;
+      scene.add(light);
+      villageLanternLights.push(light);
+    }
 
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
@@ -251,7 +319,7 @@
       map.colorSpace=THREE.SRGBColorSpace;
       map.generateMipmaps=false;
       map.needsUpdate=true;
-      return new THREE.MeshLambertMaterial({map,...options});
+      return new THREE.MeshStandardMaterial({map,roughness:0.88,metalness:0.025,...options});
     }
 
     const dirtMat=atlasMaterial(2);
@@ -311,6 +379,8 @@
         const mesh = new THREE.InstancedMesh(boxGeometry,materials[type],cells.length);
         mesh.userData.cells=cells;
         mesh.userData.blockType=type;
+        mesh.castShadow=false;
+        mesh.receiveShadow=true;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         for(let i=0;i<cells.length;i++) {
           const p=cells[i];
@@ -415,6 +485,225 @@
       sprite.scale.set(2.25,0.56,1);
       sprite.position.y=2.35;
       return sprite;
+    }
+
+    // Créatures du village : modèles voxel assemblés pièce par pièce, avec animation.
+    const mobFloorY = VILLAGE_GROUND - 0.465;
+    const villageCreatures = [];
+    const mobBoxGeometry = new Map();
+    function mobGeometry(w,h,d) {
+      const key=w+","+h+","+d;
+      if(!mobBoxGeometry.has(key)) mobBoxGeometry.set(key,new THREE.BoxGeometry(w,h,d));
+      return mobBoxGeometry.get(key);
+    }
+    function mobMat(color,roughness=0.88,metalness=0) {
+      return new THREE.MeshStandardMaterial({color,roughness,metalness});
+    }
+    function mobPart(parent,w,h,d,material,x,y,z) {
+      const mesh=new THREE.Mesh(mobGeometry(w,h,d),material);
+      mesh.position.set(x,y,z);
+      mesh.castShadow=true;
+      mesh.receiveShadow=true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function createVillageVillager(config) {
+      const root=new THREE.Group();
+      const skin=mobMat(config.skin);
+      const robe=mobMat(config.robe);
+      const trim=mobMat(config.trim);
+      const dark=mobMat(config.dark||0x4b3b32);
+      const white=mobMat(0xf4ead8);
+      const eye=mobMat(0x25231f,0.45);
+      const noseMat=mobMat(config.skin,0.92);
+      const hat=mobMat(config.hat||0xb18a4d);
+      const headPivot=new THREE.Group();
+      headPivot.position.set(0,1.62,0);
+      root.add(headPivot);
+
+      mobPart(root,0.68,0.92,0.46,robe,0,1.00,0);
+      mobPart(root,0.38,0.58,0.035,trim,0,0.98,-0.249);
+      mobPart(root,0.12,0.32,0.035,dark,0,0.95,-0.273);
+      mobPart(root,0.44,0.14,0.48,dark,0,0.50,0);
+      mobPart(headPivot,0.58,0.58,0.54,skin,0,0.22,0);
+      mobPart(headPivot,0.16,0.20,0.18,noseMat,0,-0.015,-0.345);
+      mobPart(headPivot,0.075,0.075,0.035,white,-0.13,0.27,-0.281);
+      mobPart(headPivot,0.075,0.075,0.035,white,0.13,0.27,-0.281);
+      mobPart(headPivot,0.035,0.055,0.018,eye,-0.13,0.27,-0.303);
+      mobPart(headPivot,0.035,0.055,0.018,eye,0.13,0.27,-0.303);
+      mobPart(headPivot,0.13,0.05,0.035,dark,0,0.48,0.01);
+      mobPart(headPivot,0.13,0.10,0.12,skin,-0.34,0.20,0);
+      mobPart(headPivot,0.13,0.10,0.12,skin,0.34,0.20,0);
+
+      if(config.profession==="FERMIER") {
+        mobPart(headPivot,0.82,0.12,0.72,hat,0,0.58,0);
+        mobPart(headPivot,0.48,0.22,0.46,hat,0,0.72,0);
+        mobPart(headPivot,0.18,0.10,0.18,trim,0,0.87,0);
+      } else if(config.profession==="FORGERON") {
+        mobPart(headPivot,0.68,0.14,0.62,dark,0,0.58,0);
+        mobPart(headPivot,0.54,0.16,0.52,hat,0,0.68,0);
+        mobPart(headPivot,0.20,0.08,0.16,trim,0,0.79,0);
+      } else if(config.profession==="MARCHAND") {
+        mobPart(headPivot,0.68,0.13,0.66,hat,0,0.59,0);
+        mobPart(headPivot,0.40,0.24,0.46,dark,0,0.73,0);
+        mobPart(headPivot,0.12,0.10,0.12,trim,0,0.87,0);
+      } else {
+        mobPart(headPivot,0.66,0.16,0.64,dark,0,0.60,0);
+        mobPart(headPivot,0.48,0.16,0.48,hat,0,0.72,0);
+      }
+
+      const arms=[],legs=[];
+      for(const side of [-1,1]) {
+        const arm=new THREE.Group();
+        arm.position.set(side*0.43,1.36,0);
+        root.add(arm);
+        mobPart(arm,0.23,0.62,0.28,robe,0,-0.29,0);
+        mobPart(arm,0.22,0.20,0.24,skin,0,-0.62,-0.015);
+        arms.push(arm);
+
+        const leg=new THREE.Group();
+        leg.position.set(side*0.18,0.55,0);
+        root.add(leg);
+        mobPart(leg,0.24,0.42,0.27,dark,0,-0.20,0);
+        mobPart(leg,0.28,0.16,0.34,hat,0,-0.47,-0.035);
+        legs.push(leg);
+      }
+
+      const tag=createNameTag(config.profession);
+      tag.position.y=2.72;
+      tag.scale.set(1.75,0.44,1);
+      root.add(tag);
+      root.userData.armPivots=arms;
+      root.userData.legPivots=legs;
+      root.userData.headPivot=headPivot;
+      scene.add(root);
+      return root;
+    }
+
+    function createIronGolem() {
+      const root=new THREE.Group();
+      const iron=mobMat(0xb9c2b5,0.62,0.22);
+      const ironLight=mobMat(0xd6d9c9,0.58,0.18);
+      const ironDark=mobMat(0x78877d,0.72,0.16);
+      const moss=mobMat(0x567b43);
+      const mossLight=mobMat(0x88a85b);
+      const eye=mobMat(0x9d4535,0.38,0.08);
+      const flower=mobMat(0xd65c4d,0.7);
+      const flowerCore=mobMat(0xf3bd59,0.68);
+
+      mobPart(root,1.05,1.30,0.72,iron,0,1.62,0);
+      mobPart(root,1.56,0.48,0.78,ironLight,0,2.18,0);
+      mobPart(root,0.86,0.74,0.72,ironLight,0,2.55,-0.015);
+      mobPart(root,0.24,0.22,0.10,ironDark,-0.20,2.66,-0.405);
+      mobPart(root,0.24,0.22,0.10,ironDark,0.20,2.66,-0.405);
+      mobPart(root,0.095,0.095,0.035,eye,-0.20,2.66,-0.466);
+      mobPart(root,0.095,0.095,0.035,eye,0.20,2.66,-0.466);
+      mobPart(root,0.12,0.10,0.06,ironDark,0,2.45,-0.405);
+
+      // Lianes épaisses, incrustées dans le torse et les épaules.
+      const vineA=mobPart(root,0.11,0.88,0.055,moss,0.27,1.60,-0.375);
+      vineA.rotation.z=-0.25;
+      const vineB=mobPart(root,0.10,0.70,0.055,mossLight,-0.30,1.55,-0.378);
+      vineB.rotation.z=0.35;
+      mobPart(root,0.42,0.10,0.06,moss,-0.12,1.30,-0.40);
+      mobPart(root,0.34,0.09,0.06,mossLight,0.16,1.82,-0.405);
+      mobPart(root,0.09,0.44,0.06,moss,-0.47,2.28,-0.34);
+      mobPart(root,0.09,0.38,0.06,mossLight,0.49,2.27,-0.34);
+
+      // Une petite rose rouge sur l'épaule, détail emblématique du gardien.
+      mobPart(root,0.18,0.18,0.12,flower,-0.63,2.48,-0.18);
+      mobPart(root,0.08,0.08,0.08,flowerCore,-0.63,2.49,-0.25);
+
+      const arms=[],legs=[];
+      for(const side of [-1,1]) {
+        const arm=new THREE.Group();
+        arm.position.set(side*0.98,1.90,0);
+        root.add(arm);
+        mobPart(arm,0.43,1.38,0.55,iron,0,-0.62,0);
+        mobPart(arm,0.47,0.30,0.59,ironDark,0,-1.27,0.015);
+        mobPart(arm,0.13,0.38,0.08,moss,side*0.03,-0.45,-0.30);
+        arms.push(arm);
+
+        const leg=new THREE.Group();
+        leg.position.set(side*0.34,0.86,0);
+        root.add(leg);
+        mobPart(leg,0.43,0.78,0.53,ironLight,0,-0.38,0);
+        mobPart(leg,0.46,0.18,0.58,ironDark,0,-0.77,-0.025);
+        legs.push(leg);
+      }
+      const tag=createNameTag("GOLEM DE FER");
+      tag.position.y=3.55;
+      tag.scale.set(2.15,0.52,1);
+      root.add(tag);
+      root.userData.armPivots=arms;
+      root.userData.legPivots=legs;
+      root.userData.isGolem=true;
+      scene.add(root);
+      return root;
+    }
+
+    const villagerRoute=[
+      new THREE.Vector3(-4,mobFloorY,-4),
+      new THREE.Vector3(4,mobFloorY,-4),
+      new THREE.Vector3(4,mobFloorY,4),
+      new THREE.Vector3(-4,mobFloorY,4)
+    ];
+    const villagerConfigs=[
+      {profession:"FERMIER",skin:0xb98462,robe:0x78984c,trim:0xc2a45b,hat:0xd0ad5e,dark:0x66503c},
+      {profession:"FORGERON",skin:0xc58a68,robe:0x536d78,trim:0xb7b9ae,hat:0x686b67,dark:0x393e42},
+      {profession:"MARCHAND",skin:0xe0b28a,robe:0x8c634b,trim:0xd9c38b,hat:0x54748b,dark:0x483a35},
+      {profession:"GARDIEN",skin:0x9f6b51,robe:0x675a83,trim:0xc6b48a,hat:0x8d754f,dark:0x39323e}
+    ];
+    function spawnVillageCreatures() {
+      const golem=createIronGolem();
+      golem.position.set(0,mobFloorY,-6.2);
+      golem.rotation.y=Math.PI;
+      villageCreatures.push({kind:"golem",group:golem,time:0});
+
+      villagerConfigs.forEach((config,index)=>{
+        const group=createVillageVillager(config);
+        const startIndex=index;
+        group.position.copy(villagerRoute[startIndex]);
+        const targetIndex=(startIndex+1)%villagerRoute.length;
+        villageCreatures.push({
+          kind:"villager",group,time:index*1.7,routeIndex:targetIndex,
+          speed:0.42+index*0.055,name:config.profession
+        });
+      });
+    }
+    spawnVillageCreatures();
+
+    function updateVillageCreatures(dt) {
+      for(const creature of villageCreatures) {
+        creature.time+=dt;
+        const group=creature.group;
+        if(creature.kind==="golem") {
+          group.userData.armPivots.forEach((arm,index)=>arm.rotation.x=Math.sin(creature.time*0.72+index*Math.PI)*0.07);
+          group.userData.legPivots.forEach((leg,index)=>leg.rotation.x=Math.sin(creature.time*0.52+index*Math.PI)*0.018);
+          group.rotation.y=Math.PI+Math.sin(creature.time*0.28)*0.055;
+          continue;
+        }
+        const target=villagerRoute[creature.routeIndex];
+        const dx=target.x-group.position.x;
+        const dz=target.z-group.position.z;
+        const distance=Math.hypot(dx,dz);
+        let walking=false;
+        if(distance<0.10) {
+          creature.routeIndex=(creature.routeIndex+1)%villagerRoute.length;
+        } else {
+          const step=Math.min(distance,creature.speed*dt);
+          group.position.x+=dx/distance*step;
+          group.position.z+=dz/distance*step;
+          group.rotation.y=Math.atan2(-dx,-dz);
+          walking=true;
+        }
+        const swing=walking?Math.sin(creature.time*7.5)*0.30:Math.sin(creature.time*1.6)*0.035;
+        group.userData.armPivots.forEach((arm,index)=>arm.rotation.x=-swing*(index===0?1:-1));
+        group.userData.legPivots.forEach((leg,index)=>leg.rotation.x=swing*(index===0?1:-1));
+        group.userData.headPivot.rotation.y=Math.sin(creature.time*0.8)*0.09;
+        group.position.y=mobFloorY+(walking?Math.abs(Math.sin(creature.time*7.5))*0.025:Math.sin(creature.time*1.5)*0.012);
+      }
     }
 
     function createCompanionAvatar() {
@@ -1317,8 +1606,16 @@
         0.075+daylight*0.62,
         0.14+daylight*0.72
       );
-      scene.background=sky;
+      scene.background=null;
       scene.fog.color.copy(sky);
+      const skyLight=0.22+daylight*0.95;
+      skyDome.material.color.setRGB(skyLight*0.92,skyLight,skyLight*1.08);
+      stars.material.opacity=Math.max(0,Math.min(0.88,(0.28-daylight)*3.2));
+      sun.position.set(player.position.x-28,player.position.y+48,player.position.z+24);
+      sun.target.position.set(player.position.x,player.position.y,player.position.z);
+      sun.target.updateMatrixWorld();
+      sun.shadow.camera.updateProjectionMatrix();
+      villageLanternLights.forEach(light=>{light.intensity=(1-daylight)*1.8;});
       const minutes=Math.floor(worldTime*24*60);
       const hour=Math.floor(minutes/60), minute=minutes%60;
       clockNode.textContent="JOUR 01 · "+String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0");
@@ -1333,6 +1630,7 @@
         updateCompanion(dt);
       }
       updateLocalAvatar(dt);
+      updateVillageCreatures(dt);
       updateCamera();
       if(started && locked) updateTarget();
       updateMultiplayer(dt);
@@ -1362,7 +1660,7 @@
 
     // API de test pour les agents et outils de navigateur : état, déplacement et actions voxel.
     window.blocklandAPI = {
-      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion,thirdPersonView}),
+      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion,thirdPersonView,villageVillagers:villageCreatures.filter(c=>c.kind==="villager").length,villageGolem:villageCreatures.some(c=>c.kind==="golem")}),
       toggleCompanion,
       toggleCameraView,
       getCompanionState:()=>companion?{position:companion.position.toArray(),mode:companion.mode}:null,
