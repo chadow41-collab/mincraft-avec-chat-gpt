@@ -185,7 +185,7 @@ io.on("connection",socket=>{
     joinedAt:Date.now()
   };
 
-  room.players.set(socket.id,{profile,lastMoveAt:0,lastChatAt:0});
+  room.players.set(socket.id,{profile,lastMoveAt:Date.now(),lastChatAt:0});
   socket.join(roomCode);
 
   socket.emit("world:welcome",{
@@ -246,6 +246,8 @@ io.on("connection",socket=>{
   socket.on("block:break",data=>{
     const pos=parseBlockPosition(data);
     if(!pos||pos.y<=-2) return;
+    const playerPosition=room.players.get(socket.id)?.profile.position;
+    if(!playerPosition||Math.hypot(pos.x-playerPosition.x,pos.y-playerPosition.y,pos.z-playerPosition.z)>7.5) return;
     const existing=currentBlock(room,pos.key);
     if(!existing||existing==="water") return;
     if(!room.changes.has(pos.key)&&room.changes.size>=MAX_BLOCK_CHANGES_PER_ROOM) {
@@ -260,6 +262,8 @@ io.on("connection",socket=>{
     const pos=parseBlockPosition(data);
     const type=String(data?.type||"");
     if(!pos||!BLOCK_TYPES.has(type)) return;
+    const playerPosition=room.players.get(socket.id)?.profile.position;
+    if(!playerPosition||Math.hypot(pos.x-playerPosition.x,pos.y-playerPosition.y,pos.z-playerPosition.z)>7.5) return;
     if(currentBlock(room,pos.key)) return;
     if(room.changes.size>=MAX_BLOCK_CHANGES_PER_ROOM&&!room.changes.has(pos.key)) {
       socket.emit("room:error",{message:"Limite de modifications de blocs atteinte dans ce salon."});
