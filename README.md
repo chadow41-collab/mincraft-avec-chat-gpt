@@ -32,6 +32,7 @@ Le serveur accepte jusqu'à 12 joueurs par salon. Les codes de salon sont insens
 | Clic droit | Poser le bloc sélectionné |
 | Molette | Bloc suivant / précédent |
 | R | Bloc suivant |
+| E | Se reposer dans le lit du village (récupère tous les cœurs et passe au matin) |
 | F | Basculer entre première et troisième personne (skin visible) |
 | 1 à 9 | Sélection directe des neuf premiers blocs |
 | H | Afficher/masquer la légende |
@@ -53,6 +54,8 @@ La scène utilise un ciel en dégradé avec étoiles nocturnes, un cycle jour/nu
 
 Le village accueille un golem de fer modélisé en pièces cubiques (armure, lianes et rose) et quatre villageois avec vêtements, chapeaux et professions distincts. Les villageois suivent un circuit fixe autour de la place et ont une animation de marche et de repos. Ces créatures sont des personnages d'ambiance locaux, visibles par tous les joueurs qui chargent la même carte ; elles ne sont pas encore des entités de combat ou d'interaction.
 
+La scène a aussi reçu un éclairage plus clair et une brume plus douce. Trois moutons voxel parcourent un petit circuit fixe dans le pré à côté du village, avec une animation de tête et de pattes. Un lit en bois, matelas ivoire, couverture turquoise et oreiller est installé dans la maison en pierre. Les dix cœurs du HUD représentent désormais les vrais points de vie : une chute importante inflige des dégâts, un flash rouge et une perte de cœurs ; tomber dans le vide entraîne le retour au village. Approche-toi du lit et appuie sur **E** pour récupérer toute ta vie et passer au matin. La vie est sauvegardée localement.
+
 ## Textures, skin et Blockbench
 
 Le pack pixel-art contient 16 tuiles de 16×16 pixels :
@@ -68,6 +71,8 @@ Le skin joueur 64×64 est assets/skins/blockland-explorer.png (tenue vert émera
 Deux projets Blockbench natifs sont fournis :
 - assets/blockbench/Blockland_Blocks.bbmodel — atlas et blocs cubiques éditables.
 - assets/blockbench/Blockland_Explorer.bbmodel — modèle cubique éditable de l'explorateur.
+- assets/blockbench/Blockland_Sheep.bbmodel — modèle cubique éditable du mouton.
+- assets/blockbench/Blockland_Bed.bbmodel — modèle cubique éditable du lit du village.
 
 Pour les ouvrir dans Blockbench Web :
 1. Ouvre https://web.blockbench.net/
