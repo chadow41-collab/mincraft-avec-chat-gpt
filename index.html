@@ -98,7 +98,7 @@
       Clic gauche — casser un bloc<br>
       Clic droit — poser le bloc sélectionné<br>
       Molette — bloc suivant / précédent<br>
-      R / F — bloc suivant / précédent<br>
+      R — bloc suivant · F — changer de vue<br>
       1 à 9 — choisir un bloc (AZERTY ou pavé numérique)<br>
       M — faire apparaître GPT-6 et lancer son pilotage IA (serveur local requis)<br>
       P — sauvegarder · H — afficher cette légende<br>
@@ -108,7 +108,7 @@
     <div class="bottom">
       <div class="vitals" aria-label="Énergie et vie"><span>♥ ♥ ♥ ♥ ♥</span><span>◆ ◆ ◆ ◆ ◆</span></div>
       <div id="hotbar"></div>
-      <div class="hint">MOLETTE / R-F : changer de bloc · M : GPT-6</div>
+      <div class="hint">F : changer de vue · MOLETTE / R : changer de bloc · M : GPT-6</div>
     </div>
   </div>
     <button id="mp-toggle" class="mp-toggle" type="button">MULTIJOUEUR</button>
@@ -327,7 +327,7 @@
 
     generateWorld();
     const player = { position:new THREE.Vector3(SPAWN_POSITION.x,VILLAGE_GROUND-0.5+0.035,SPAWN_POSITION.z), velocity:new THREE.Vector3(), radius:0.31, height:1.78, onGround:false };
-    let yaw=0, pitch=0, locked=false, started=false, helpVisible=false;
+    let yaw=0, pitch=0, locked=false, started=false, helpVisible=false, thirdPersonView=false, localAvatar=null, avatarWalkTime=0;
     camera.rotation.set(pitch,yaw,0,"YXZ");
     camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
     function resetPlayerToVillage() {
@@ -335,8 +335,7 @@
       player.velocity.set(0,0,0);
       player.onGround=false;
       yaw=0; pitch=0;
-      camera.rotation.set(pitch,yaw,0,"YXZ");
-      camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+      updateCamera();
     }
     const keys = new Set();
     let lastTime=performance.now(), elapsed=0, worldTime=0.28, toastTimer=0;
@@ -548,7 +547,7 @@
       leftLeg:{top:[4,48,4,4],bottom:[8,48,4,4],right:[0,52,4,12],front:[4,52,4,12],left:[8,52,4,12],back:[12,52,4,12]}
     };
 
-    function createRemoteAvatar(name) {
+    function createRemoteAvatar(name,showLabel=true) {
       const root=new THREE.Group();
       function cube(w,h,d,uv,x,y,z,parent=root) {
         const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),skinFaceMaterials(uv));
@@ -572,11 +571,56 @@
         cube(0.25,0.78,0.29,side===1?playerSkinUV.rightLeg:playerSkinUV.leftLeg,0,-0.39,0,leg);
         legs.push(leg);
       }
-      root.add(createNameTag(name));
+      if(showLabel) root.add(createNameTag(name));
       root.userData.armPivots=arms;
       root.userData.legPivots=legs;
       scene.add(root);
       return root;
+    }
+
+    localAvatar=createRemoteAvatar("TOI",false);
+    localAvatar.visible=false;
+
+    function updateCamera() {
+      if(thirdPersonView) {
+        const distance=4.65;
+        camera.position.set(
+          player.position.x+Math.sin(yaw)*distance,
+          player.position.y+2.25,
+          player.position.z+Math.cos(yaw)*distance
+        );
+        camera.rotation.set(pitch-0.16,yaw,0,"YXZ");
+        if(localAvatar) {
+          localAvatar.visible=true;
+          localAvatar.position.copy(player.position);
+          localAvatar.rotation.y=Math.PI+yaw;
+        }
+      } else {
+        camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+        camera.rotation.set(pitch,yaw,0,"YXZ");
+        if(localAvatar) localAvatar.visible=false;
+      }
+    }
+
+    function toggleCameraView() {
+      thirdPersonView=!thirdPersonView;
+      updateCamera();
+      showToast(thirdPersonView?"Vue troisième personne · skin visible":"Vue première personne");
+    }
+
+    function updateLocalAvatar(dt) {
+      if(!localAvatar||!thirdPersonView) return;
+      localAvatar.position.copy(player.position);
+      localAvatar.rotation.y=Math.PI+yaw;
+      const moving=player.onGround && (
+        keys.has("KeyW")||keys.has("KeyZ")||keys.has("ArrowUp")||
+        keys.has("KeyS")||keys.has("ArrowDown")||keys.has("KeyA")||
+        keys.has("KeyQ")||keys.has("ArrowLeft")||keys.has("KeyD")||keys.has("ArrowRight")
+      );
+      avatarWalkTime+=dt*(moving?9:2);
+      const swing=moving?Math.sin(avatarWalkTime)*0.48:0;
+      localAvatar.userData.legPivots.forEach((pivot,index)=>pivot.rotation.x=swing*(index===0?1:-1));
+      localAvatar.userData.armPivots.forEach((pivot,index)=>pivot.rotation.x=-swing*(index===0?1:-1));
     }
 
     function addRemotePlayer(profile) {
@@ -1085,8 +1129,7 @@
         for(const entry of data.blocks) if(Array.isArray(entry) && typeof entry[0]==="string" && blockTypes.includes(entry[1])) worldBlocks.set(entry[0],entry[1]);
         if(Array.isArray(data.position) && data.position.length===3) player.position.fromArray(data.position);
         yaw=Number(data.yaw)||0; pitch=Number(data.pitch)||0; worldTime=Number(data.worldTime)||0.28;
-        camera.rotation.set(pitch,yaw,0,"YXZ");
-        camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
+        updateCamera();
         rebuildMeshes();
         return true;
       } catch(error) { return false; }
@@ -1125,7 +1168,7 @@
       yaw-=event.movementX*0.0023;
       pitch-=event.movementY*0.0023;
       pitch=Math.max(-Math.PI/2+0.04,Math.min(Math.PI/2-0.04,pitch));
-      camera.rotation.set(pitch,yaw,0,"YXZ");
+      updateCamera();
     });
     document.addEventListener("keydown",event=>{
       if(event.target&&(event.target.tagName==="INPUT"||event.target.tagName==="TEXTAREA"||event.target.isContentEditable)) return;
@@ -1144,7 +1187,7 @@
         selectSlot(azertyNumberKeys[event.key]);
       }
       if(event.code==="KeyR") { event.preventDefault(); cycleSlot(1); }
-      if(event.code==="KeyF") { event.preventDefault(); cycleSlot(-1); }
+      if(event.code==="KeyF" && !event.repeat && started) { event.preventDefault(); toggleCameraView(); }
       if(event.code==="KeyM" && !event.repeat) { event.preventDefault(); toggleCompanion(); }
       if(event.code==="KeyH") {
         helpVisible=!helpVisible;
@@ -1248,7 +1291,6 @@
         resetPlayerToVillage();
         showToast("Retour au village de départ");
       }
-      camera.position.set(player.position.x,player.position.y+1.62,player.position.z);
     }
 
     function updateTarget() {
@@ -1291,6 +1333,8 @@
         updateCompanion(dt);
         updateTarget();
       }
+      updateLocalAvatar(dt);
+      updateCamera();
       updateMultiplayer(dt);
       updateDayNight(dt);
       if(toastTimer>0) { toastTimer-=dt; if(toastTimer<=0) toastNode.classList.remove("show"); }
@@ -1318,14 +1362,15 @@
 
     // API de test pour les agents et outils de navigateur : état, déplacement et actions voxel.
     window.blocklandAPI = {
-      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion}),
+      getState:()=>({position:player.position.toArray(),yaw,pitch,blocks:worldBlocks.size,selected:blockTypes[selected.index],locked,started,companion:!!companion,thirdPersonView}),
       toggleCompanion,
+      toggleCameraView,
       getCompanionState:()=>companion?{position:companion.position.toArray(),mode:companion.mode}:null,
       connectMultiplayer,
       disconnectMultiplayer,
       getMultiplayerState:()=>({connected:!!(multiplayerSocket&&multiplayerSocket.connected),room:multiplayerRoom,remotePlayers:remotePlayers.size}),
-      setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));camera.rotation.set(pitch,yaw,0,"YXZ");},
-      move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);camera.position.set(player.position.x,player.position.y+1.62,player.position.z);}},
+      setLook:(newYaw,newPitch)=>{yaw=Number(newYaw)||0;pitch=Math.max(-1.5,Math.min(1.5,Number(newPitch)||0));updateCamera();},
+      move:(dx,dz)=>{const next=player.position.clone();next.x+=Number(dx)||0;next.z+=Number(dz)||0;if(!collisionAt(next)){player.position.copy(next);updateCamera();}},
       jump:()=>{if(player.onGround){player.velocity.y=7.1;player.onGround=false;}},
       select:(index)=>selectSlot(Math.max(0,Math.min(blockNames.length-1,Number(index)||0))),
       connectMultiplayer,
