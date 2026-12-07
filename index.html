@@ -823,8 +823,8 @@
     function createSheepPasture() {
       const railDark=mobMat(0x71492f,0.9);
       const railLight=mobMat(0xb77b4a,0.86);
-      const xMin=12,xMax=17,zMin=-1,zMax=4;
-      const groundY=topOfTerrainAt(14,1);
+      const xMin=12,xMax=16,zMin=0,zMax=4;
+      const groundY=topOfTerrainAt(14,2);
       const post=(x,z)=>{
         const y=topOfTerrainAt(x,z);
         mobPart(scene,0.20,1.38,0.20,railDark,x,y+0.69,z);
@@ -852,7 +852,7 @@
     }
     createSheepPasture();
     const sheepRoute=[
-      {x:13.2,z:0.1},{x:15.8,z:0.1},{x:15.8,z:2.9},{x:13.2,z:2.9}
+      {x:13.0,z:0.7},{x:15.0,z:0.7},{x:15.0,z:3.3},{x:13.0,z:3.3}
     ];
     for(let i=0;i<3;i++) {
       const group=createSheep();
