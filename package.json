@@ -1,0 +1,9 @@
+{
+  "name": "blockland-multiplayer",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node multiplayer-server.mjs", "start:local": "node multiplayer-server.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "socket.io": "^4.8.1" }
+}
