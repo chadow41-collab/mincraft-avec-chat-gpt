@@ -1,21 +1,29 @@
-# BLOCKLAND — jeu voxel 3D
+# BLOCKLAND — jeu voxel multijoueur
 
-Un jeu navigateur 3D de construction en blocs, inspiré des jeux voxel. Aucune installation n'est nécessaire pour la version publiée.
+BLOCKLAND est un jeu navigateur 3D de construction en blocs. La branche principale contient une carte déterministe, un pack de textures pixel-art, un skin joueur, des modèles Blockbench éditables et un serveur multijoueur Node.js / Socket.IO.
 
 ## Jouer en ligne
 
-**https://blockland-voxel.onrender.com**
+Le nouveau serveur multijoueur sera publié sous son propre domaine Render après son premier déploiement. Le client et le serveur doivent être servis par le même domaine pour Socket.IO.
 
-Le jeu public est publié sur Render depuis la branche `main`.
+## Démarrer une partie multijoueur
 
-## Commandes AZERTY
+1. Ouvre BLOCKLAND et clique sur **MULTIJOUEUR** en haut à droite.
+2. Choisis ton pseudo et le code du salon (par défaut **VILLAGE**).
+3. Clique sur **REJOINDRE**.
+4. Un ami ouvre la même adresse, saisit le même code de salon et rejoint.
+5. Les positions des joueurs, le chat et les blocs posés/cassés sont synchronisés.
+
+Le serveur accepte jusqu'à 12 joueurs par salon. Les codes de salon sont insensibles à la casse. Les blocs modifiés sont partagés entre les joueurs d'un même salon.
+
+## Commandes clavier AZERTY
 
 | Touche | Action |
 |---|---|
-| `Z` ou `W` | Avancer dans la direction regardée |
-| `S` | Reculer |
-| `Q` ou `A` | Aller à gauche |
-| `D` | Aller à droite |
+| Z ou W | Avancer dans la direction regardée |
+| S | Reculer |
+| Q ou A | Aller à gauche |
+| D | Aller à droite |
 | Flèches directionnelles | Déplacement |
 | Souris | Regarder autour de soi |
 | Espace | Sauter |
@@ -23,63 +31,81 @@ Le jeu public est publié sur Render depuis la branche `main`.
 | Clic gauche | Casser le bloc visé |
 | Clic droit | Poser le bloc sélectionné |
 | Molette | Bloc suivant / précédent |
-| `R` / `F` | Bloc suivant / précédent |
-| `1` à `9` | Choisir un bloc (rangée numérique ou pavé numérique) |
-| `M` | Faire apparaître GPT-6 et lancer son pilotage IA (mode local requis) |
-| `H` | Afficher/masquer la légende |
-| `P` | Sauvegarder |
-| Échap | Libérer la souris et mettre en pause |
+| R / F | Bloc suivant / précédent |
+| 1 à 9 | Sélection directe des neuf premiers blocs |
+| H | Afficher/masquer la légende |
+| P | Sauvegarder localement |
+| M | Compagnon GPT-6 (mode expérimental/local) |
+| Échap | Libérer la souris / pause |
 
-## Générateur de terrain
+## Monde fixe — plus de génération aléatoire
 
-Le terrain est calculé dans le module indépendant `terrain-generator.js`. Il utilise un bruit déterministe lissé à plusieurs échelles pour former plaines, collines, forêts et déserts, avec des bassins de lacs.
+Le générateur indépendant terrain-generator.js dessine une carte avec une graine/version fixes : 31415926 / atlas-1. La disposition du monde ne dépend pas de Math.random() ou d'une graine aléatoire.
 
-Le joueur apparaît dans un village plat avec quatre maisons, une place, des chemins et un puits central.
+Le générateur contient des biomes définis par coordonnées, des collines et crêtes dessinées par fonctions déterministes, des lacs à positions fixes et des arbres placés à la main. Le village est construit à des coordonnées fixes avec quatre maisons, une place, un puits et des chemins. Les autres points d'intérêt sont une tour de guet, une entrée de mine, un pont et les zones de forêt, neige et désert.
 
-## Pilote IA visuel (Windows)
+Le point de départ est toujours (0, 7, 8) en position de joueur, près du puits du village.
 
-Le compagnon GPT-6 peut être piloté par un modèle OpenAI via un petit serveur local. Le navigateur envoie une capture JPEG du jeu environ toutes les 2 secondes, le serveur la transmet à l'API OpenAI Responses, puis le jeu applique l'action JSON renvoyée.
+## Textures, skin et Blockbench
 
-**Important :** ce pilote est un agent API séparé de la conversation ChatGPT. Il ne transfère pas automatiquement les images dans le fil de discussion actuel. Il nécessite une clé API OpenAI, facturée séparément de l'abonnement ChatGPT.
+Le pack pixel-art contient 16 tuiles de 16×16 pixels :
+- herbe (dessus et côté), terre, pierre ;
+- rondin (écorce et anneaux), feuilles, sable ;
+- brique, verre, eau, pavé, planches ;
+- neige, glace et cristal.
 
-### Installation
+Les textures sont regroupées dans assets/textures/blockland-atlas.png. Les 14 matériaux du jeu utilisent cet atlas avec filtrage nearest-neighbour (pixel net, sans flou).
 
-1. Installe Node.js 20 ou plus récent : https://nodejs.org/
-2. Télécharge ce dépôt avec **Code → Download ZIP**, puis décompresse-le.
-3. Double-clique sur `start-blockland-ai.bat`. Au premier lancement, il crée le fichier `.env`.
-4. Ouvre `.env` dans le Bloc-notes et colle ta clé dans `OPENAI_API_KEY`.
-5. Enregistre le fichier, puis relance `start-blockland-ai.bat`.
-6. Ouvre **http://127.0.0.1:8787** dans ton navigateur.
-7. Clique sur **JOUER**, puis appuie sur **M**. Le bouton **GPT-6 : EN DIRECT** permet d'arrêter le pilote.
+Le skin joueur 64×64 est assets/skins/blockland-explorer.png (tenue vert émeraude, liseré doré, pantalon bleu ardoise et bottes sombres).
 
-Crée ta clé API dans le tableau de bord OpenAI : https://platform.openai.com/api-keys.
+Deux projets Blockbench natifs sont fournis :
+- assets/blockbench/Blockland_Blocks.bbmodel — atlas et blocs cubiques éditables.
+- assets/blockbench/Blockland_Explorer.bbmodel — modèle cubique éditable de l'explorateur.
 
-### Modèle et coût
+Pour les ouvrir dans Blockbench Web :
+1. Ouvre https://web.blockbench.net/
+2. Choisis **Open Model** (ou **File → Open Model**, raccourci Ctrl+O).
+3. Sélectionne le fichier .bbmodel téléchargé depuis ce dépôt.
 
-Le modèle par défaut est `gpt-6.1-terra`, choisi pour l'analyse visuelle. Tu peux modifier `OPENAI_MODEL` dans `.env` avec un modèle disponible sur ton compte API.
+Blockbench Web peut être utilisé pour créer et modifier les modèles sans compte. Le fichier PNG du skin peut être téléchargé séparément et importé comme texture de skin.
 
-Les images sont réduites à 960×540 et envoyées avec le niveau de détail faible pour maîtriser le coût. Le cycle attend la fin de chaque réponse, puis prend l'image suivante environ deux secondes après. Si une réponse prend plus longtemps, le rythme ralentit pour éviter les requêtes simultanées.
+## Lancer le serveur multijoueur en local
 
-Les images envoyées au modèle comptent dans la facturation API. Vérifie les tarifs avant de laisser le pilote tourner longtemps : https://platform.openai.com/pricing.
+Prérequis : Node.js 20 ou plus récent.
 
-### Sécurité
+Commande d'installation : npm install
+Commande de démarrage : npm start
 
-- La clé API reste dans `.env`, sur ton ordinateur ; elle n'est jamais envoyée au navigateur.
-- Le serveur écoute uniquement sur `127.0.0.1` (localhost), pas sur Internet.
-- `.env` est ignoré par Git. Ne publie jamais ce fichier et ne partage pas ta clé.
-- Le bouton **GPT-6 : EN DIRECT** arrête les appels API. Échap met le jeu en pause ; le pilote attend que la partie reprenne.
-- La version Render publique ne peut pas appeler le serveur local : pour piloter GPT-6, ouvre la version locale à l'adresse `http://127.0.0.1:8787`.
+Ouvre ensuite http://localhost:10000. Le point de santé du serveur est http://localhost:10000/healthz.
 
-## Lancer le jeu sans pilote IA
+Le serveur sert le jeu, les textures, le client Socket.IO et les connexions WebSocket à partir du même port.
 
-Tu peux aussi lancer un serveur statique local avec :
+## Déploiement Render
 
-```bash
-python -m http.server 8000
-```
+Le dépôt contient package.json et multiplayer-server.mjs. Crée un service **Web Service** relié à ce dépôt avec :
+- Runtime : Node
+- Build command : npm install
+- Start command : npm start
+- Region : Frankfurt (ou région proche des joueurs)
+- Instance : Free pour tests entre amis ; offre payante conseillée pour des sessions publiques régulières.
 
-Puis ouvre http://localhost:8000. Cette méthode permet de jouer, mais pas de lancer le pilote IA.
+Render prend en charge les connexions WebSocket entrantes sur les Web Services. La formule gratuite peut s'endormir après une période sans activité et le système de fichiers du service est éphémère.
 
-## Croquis
+## Limites actuelles du prototype multijoueur
 
-- [Figma — croquis interface](https://www.figma.com/design/dZ0WcOnzBECFHH91TKA7O6)
+- 12 joueurs maximum par salon, 40 salons en mémoire.
+- Positions, chat et edits de blocs partagés en temps réel.
+- Les changements de blocs sont conservés en mémoire du serveur uniquement : ils sont perdus si le processus redémarre, si le service gratuit s'endort/redémarre ou lors d'un redéploiement.
+- Pas encore de comptes, inventaire persistant, sauvegarde de monde en base de données, mobs, crafting ou protection de parcelles.
+- Les collisions restent gérées principalement côté navigateur ; le serveur contrôle les coordonnées, le débit des événements et la portée des modifications de blocs.
+
+## Structure du dépôt
+
+- index.html — client Three.js et interface.
+- terrain-generator.js — carte fixe et points d'intérêt.
+- multiplayer-server.mjs — serveur HTTP et Socket.IO.
+- assets/textures/ — atlas pixel-art.
+- assets/skins/ — skin du joueur.
+- assets/blockbench/ — projets Blockbench éditables.
+- server.mjs — serveur local expérimental du pilote IA visuel.
+- start-blockland-ai.bat — lanceur Windows de ce pilote expérimental.
